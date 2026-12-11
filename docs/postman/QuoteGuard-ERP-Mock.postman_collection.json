@@ -1,0 +1,260 @@
+{
+	"info": {
+		"_postman_id": "8c022d9f-3f62-42e7-bc21-428f8e054469",
+		"name": "QuoteGuard ERP Mock",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "ACME credit",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{url}}/erp/customers/ACME/credit",
+					"host": [
+						"{{url}}"
+					],
+					"path": [
+						"erp",
+						"customers",
+						"ACME",
+						"credit"
+					]
+				}
+			},
+			"response": [
+				{
+					"name": "ACME credit",
+					"originalRequest": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{url}}/erp/customers/ACME/credit",
+							"host": [
+								"{{url}}"
+							],
+							"path": [
+								"erp",
+								"customers",
+								"ACME",
+								"credit"
+							]
+						}
+					},
+					"status": "OK",
+					"code": 200,
+					"_postman_previewlanguage": "json",
+					"header": [
+						{
+							"key": "Content-Type",
+							"value": "application/json"
+						}
+					],
+					"cookie": [],
+					"body": "{\n    \"customerId\": \"ACME\",\n    \"creditStatus\": \"OK\",\n    \"creditLimit\": 1000000,\n    \"outstanding\": 200000,\n    \"overdueInvoices\": 0\n}"
+				}
+			]
+		},
+		{
+			"name": "BOLT credit",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{url}}/erp/customers/BOLT/credit",
+					"host": [
+						"{{url}}"
+					],
+					"path": [
+						"erp",
+						"customers",
+						"BOLT",
+						"credit"
+					]
+				}
+			},
+			"response": [
+				{
+					"name": "BOLT credit",
+					"originalRequest": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{url}}/erp/customers/BOLT/credit",
+							"host": [
+								"{{url}}"
+							],
+							"path": [
+								"erp",
+								"customers",
+								"BOLT",
+								"credit"
+							]
+						}
+					},
+					"status": "OK",
+					"code": 200,
+					"_postman_previewlanguage": "json",
+					"header": [
+						{
+							"key": "Content-Type",
+							"value": "application/json"
+						}
+					],
+					"cookie": [],
+					"body": "{\n    \"customerId\": \"BOLT\",\n    \"creditStatus\": \"OK\",\n    \"creditLimit\": 1000000,\n    \"outstanding\": 200000,\n    \"overdueInvoices\": 2,\n    \"overdueAmount\": 85000\n}"
+				}
+			]
+		},
+		{
+			"name": "HOLD credit",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{url}}/erp/customers/HOLD/credit",
+					"host": [
+						"{{url}}"
+					],
+					"path": [
+						"erp",
+						"customers",
+						"HOLD",
+						"credit"
+					]
+				}
+			},
+			"response": [
+				{
+					"name": "HOLD credit",
+					"originalRequest": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{url}}/erp/customers/HOLD/credit",
+							"host": [
+								"{{url}}"
+							],
+							"path": [
+								"erp",
+								"customers",
+								"HOLD",
+								"credit"
+							]
+						}
+					},
+					"status": "OK",
+					"code": 200,
+					"_postman_previewlanguage": "json",
+					"header": [
+						{
+							"key": "Content-Type",
+							"value": "application/json"
+						}
+					],
+					"cookie": [],
+					"body": "{\n    \"customerId\": \"HOLD\",\n    \"creditStatus\": \"ON_HOLD\",\n    \"creditLimit\": 1000000,\n    \"outstanding\": 200000,\n    \"overdueInvoices\": 0\n}"
+				}
+			]
+		},
+		{
+			"name": "DOWN credit",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{url}}/erp/customers/DOWN/credit",
+					"host": [
+						"{{url}}"
+					],
+					"path": [
+						"erp",
+						"customers",
+						"DOWN",
+						"credit"
+					]
+				}
+			},
+			"response": [
+				{
+					"name": "DOWN credit",
+					"originalRequest": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{url}}/erp/customers/DOWN/credit",
+							"host": [
+								"{{url}}"
+							],
+							"path": [
+								"erp",
+								"customers",
+								"DOWN",
+								"credit"
+							]
+						}
+					},
+					"status": "Internal Server Error",
+					"code": 500,
+					"_postman_previewlanguage": "json",
+					"header": null,
+					"cookie": [],
+					"body": "{\"error\":\"ERP unavailable\"}"
+				}
+			]
+		},
+		{
+			"name": "GARBLE credit",
+			"request": {
+				"method": "GET",
+				"header": [],
+				"url": {
+					"raw": "{{url}}/erp/customers/GARBLE/credit",
+					"host": [
+						"{{url}}"
+					],
+					"path": [
+						"erp",
+						"customers",
+						"GARBLE",
+						"credit"
+					]
+				}
+			},
+			"response": [
+				{
+					"name": "GARBLE credit",
+					"originalRequest": {
+						"method": "GET",
+						"header": [],
+						"url": {
+							"raw": "{{url}}/erp/customers/GARBLE/credit",
+							"host": [
+								"{{url}}"
+							],
+							"path": [
+								"erp",
+								"customers",
+								"GARBLE",
+								"credit"
+							]
+						}
+					},
+					"status": "OK",
+					"code": 200,
+					"_postman_previewlanguage": "text",
+					"header": [],
+					"cookie": [],
+					"body": "{\"creditStatus\":"
+				}
+			]
+		}
+	],
+	"variable": [
+		{
+			"key": "url",
+			"value": ""
+		}
+	]
+}
