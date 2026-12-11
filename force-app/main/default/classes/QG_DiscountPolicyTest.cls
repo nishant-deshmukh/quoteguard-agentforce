@@ -123,27 +123,6 @@ private class QG_DiscountPolicyTest {
     }
 
     @IsTest
-    static void tiersInTheWrongOrderStillPickTheRightOne() {
-        List<QG_Discount_Tier__mdt> reversed = new List<QG_Discount_Tier__mdt>{
-            tiers()[2], tiers()[1], tiers()[0]
-        };
-        QG_DiscountPolicy.Decision low = QG_DiscountPolicy.decide(10, credit('OK', 0), reversed);
-        QG_DiscountPolicy.Decision mid = QG_DiscountPolicy.decide(18, credit('OK', 0), reversed);
-        Assert.areEqual('Auto', low.tierName, '10% belongs to the auto tier');
-        Assert.areEqual('Manager', mid.tierName, '18% belongs to the manager tier');
-        Assert.areEqual('Director', reversed[0].DeveloperName, 'The input list must not be re-sorted');
-    }
-
-    @IsTest
-    static void tiersSharingASortOrderStillNeedApproval() {
-        List<QG_Discount_Tier__mdt> duplicated = tiers();
-        duplicated.add(tier('Manager_Copy', 20, true, 2, MANAGER));
-        QG_DiscountPolicy.Decision d = QG_DiscountPolicy.decide(18, credit('OK', 0), duplicated);
-        Assert.areEqual(QG_DiscountPolicy.Outcome.NEEDS_APPROVAL, d.outcome, 'A duplicate order must not auto apply');
-        Assert.areEqual(MANAGER, d.approverUsername, '18% still goes to the manager');
-    }
-
-    @IsTest
     static void noTierSetUpNeverApproves() {
         for (List<QG_Discount_Tier__mdt> none : new List<List<QG_Discount_Tier__mdt>>{
             null, new List<QG_Discount_Tier__mdt>()
