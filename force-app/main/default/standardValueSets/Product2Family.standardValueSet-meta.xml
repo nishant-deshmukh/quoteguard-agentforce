@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<StandardValueSet xmlns="http://soap.sforce.com/2006/04/metadata">
+    <sorted>false</sorted>
+    <standardValue>
+        <fullName>None</fullName>
+        <default>false</default>
+        <label>None</label>
+    </standardValue>
+    <standardValue>
+        <fullName>Air Conditioners</fullName>
+        <default>false</default>
+        <label>Air Conditioners</label>
+    </standardValue>
+    <standardValue>
+        <fullName>Washing Machines</fullName>
+        <default>false</default>
+        <label>Washing Machines</label>
+    </standardValue>
+    <standardValue>
+        <fullName>Air Purifiers</fullName>
+        <default>false</default>
+        <label>Air Purifiers</label>
+    </standardValue>
+</StandardValueSet>
