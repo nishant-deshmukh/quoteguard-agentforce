@@ -1,0 +1,24 @@
+# AI assist log
+
+Notes on where AI-drafted code was changed after review. Started in QG-03; QG-11 will tidy it up.
+
+## QG-03: policy engine
+
+**Drafted by Claude Code:** `QG_CreditInfo`, `QG_DiscountPolicy`, `QG_DiscountPolicyTest` (15 tests, 100% coverage on the policy class).
+
+**Changes after review**
+
+| Change | Why |
+|---|---|
+| Renamed variables and reformatted `QG_DiscountPolicy` for readability. | The first draft packed too much on each line. |
+| Removed the in-Apex sort (`sortBySortOrder`, `SortOrderComparator`, the `clone()`). The tiers must now arrive ordered by `Sort_Order__c`; the caller queries them with `ORDER BY Sort_Order__c`. | The database already sorts, once. Sorting again in `decide()` was extra code to keep and an extra cost on every call. |
+| Removed two tests: "tiers passed in the wrong order" and "tiers sharing a sort order". | They only tested the removed sort. **This deliberately departs from the QG-03 brief**, which listed the wrong-order case. Ordering is now the caller's contract, stated in the comment on `decide()`. |
+| Kept the null check on `tiers`. | Null or empty tiers must give `MISSING_DATA`. A failure never approves (rule 4). |
+
+**Checked by hand**
+
+- Rule order in `decide()` matches the table in section 3: null percent, range, credit missing or not ok, `ON_HOLD`, tier lookup, approval, overdue escalation, auto apply.
+- Boundaries: 15 is auto-applied, 15.01 goes to the manager, 20 to the manager, 20.01 to the director, 100 to the director, 101 and -1 are blocked.
+- Ran the policy in Execute Anonymous against the real tiers with an `ORDER BY` query. The outcomes matched.
+
+**Result:** 13 tests pass, `QG_DiscountPolicy` at 100% coverage.
