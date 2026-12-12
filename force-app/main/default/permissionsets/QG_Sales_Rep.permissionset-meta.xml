@@ -141,4 +141,8 @@
         <viewAllFields>false</viewAllFields>
         <viewAllRecords>false</viewAllRecords>
     </objectPermissions>
+    <tabSettings>
+        <tab>Quote_Exception__c</tab>
+        <visibility>Visible</visibility>
+    </tabSettings>
 </PermissionSet>
