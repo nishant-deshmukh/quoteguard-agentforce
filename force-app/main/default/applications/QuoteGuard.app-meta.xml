@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+﻿<?xml version="1.0" encoding="UTF-8"?>
 <CustomApplication xmlns="http://soap.sforce.com/2006/04/metadata">
     <brand>
         <headerColor>#0070D2</headerColor>
@@ -13,7 +13,6 @@
     <isOmniPinnedViewEnabled>false</isOmniPinnedViewEnabled>
     <label>QuoteGuard</label>
     <navType>Standard</navType>
-    <tabs>SBQQ__Quote__c</tabs>
     <tabs>standard-Quote</tabs>
     <uiType>Lightning</uiType>
     <utilityBar>QuoteGuard_UtilityBar</utilityBar>
