@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<SharingRules xmlns="http://soap.sforce.com/2006/04/metadata">
+    <sharingOwnerRules>
+        <fullName>QG_Exceptions_Visible_To_Approvers</fullName>
+        <accessLevel>Read</accessLevel>
+        <label>QG Exceptions Visible To Approvers</label>
+        <sharedTo>
+            <role>Manager</role>
+        </sharedTo>
+        <sharedFrom>
+            <role>Support_Manager</role>
+        </sharedFrom>
+    </sharingOwnerRules>
+</SharingRules>
