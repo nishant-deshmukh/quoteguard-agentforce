@@ -77,7 +77,7 @@ public with sharing class QG_RequestCustomTermsAction {
             );
         }
 
-        QG_QuoteService.QuoteContext quoteContext = QG_QuoteService.getQuoteContext(
+        QG_RequestDiscountAction.QuoteContext quoteContext = QG_RequestDiscountAction.getQuoteContext(
             request.quoteId,
             request.quoteNumber
         );

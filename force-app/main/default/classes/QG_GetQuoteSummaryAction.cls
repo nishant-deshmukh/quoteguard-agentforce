@@ -1,6 +1,6 @@
 /**
  * The agent's Get Quote Summary action. Read only: every query runs in USER_MODE
- * through QG_QuoteService, so the rep only ever sees what they may see.
+ * through QG_RequestDiscountAction.getQuoteContext, so the rep only ever sees what they may see.
  */
 public with sharing class QG_GetQuoteSummaryAction {
 
@@ -58,7 +58,7 @@ public with sharing class QG_GetQuoteSummaryAction {
             return result;
         }
 
-        QG_QuoteService.QuoteContext quoteContext = QG_QuoteService.getQuoteContext(
+        QG_RequestDiscountAction.QuoteContext quoteContext = QG_RequestDiscountAction.getQuoteContext(
             request.quoteId,
             request.quoteNumber
         );
