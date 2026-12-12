@@ -6,6 +6,7 @@
 3. **Every action leaves a trail.** Each action writes an `Agent_Action_Log__c` row: what changed, who approved, who owns the next step.
 4. **A failure never approves.** ERP down, bad JSON, missing data: the quote is held or the request refused. Nothing is auto-approved.
 5. **Fewer, fatter actions.** Salesforce meters agent actions, so one Request Discount action does the whole job instead of five chatty ones. That is cheaper per successful task and easier to test.
+6. **Apex only where it earns its place.** Apex stays for the ERP callout, the discount decision and the custom-terms write. Read-only work, like the quote summary, is a Flow (`Quote | Autolaunched | Get Quote Summary`). Helper types live inside the class that owns them (`QG_ErpClient.CreditInfo`, `QG_RequestDiscountAction.getQuoteContext`).
 
 ## Naming conventions
 - **Apex:** prefix `QG_`. Test classes end in `Test`. No hardcoded IDs, usernames or thresholds.
