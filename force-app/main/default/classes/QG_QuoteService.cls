@@ -19,17 +19,17 @@ public with sharing class QG_QuoteService {
 
     public static QuoteContext getQuoteContext(Id quoteId, String quoteNumber) {
 
-        QuoteContext context = new QuoteContext();
+        QuoteContext quoteContext = new QuoteContext();
 
         if (quoteId == null && String.isBlank(quoteNumber)) {
-            return context;
+            return quoteContext;
         }
 
-        List<Quote> quotes;
+        List<Quote> matchingQuotes;
 
         try {
             if (quoteId != null) {
-                quotes = [
+                matchingQuotes = [
                     SELECT Id, QuoteNumber, Name, Status, GrandTotal, Discount,
                            AccountId, Account.Name, Account.ERP_Customer_Id__c
                     FROM Quote
@@ -38,7 +38,7 @@ public with sharing class QG_QuoteService {
                     LIMIT 1
                 ];
             } else {
-                quotes = [
+                matchingQuotes = [
                     SELECT Id, QuoteNumber, Name, Status, GrandTotal, Discount,
                            AccountId, Account.Name, Account.ERP_Customer_Id__c
                     FROM Quote
@@ -48,26 +48,26 @@ public with sharing class QG_QuoteService {
                 ];
             }
 
-            if (quotes.isEmpty()) {
-                return context;
+            if (matchingQuotes.isEmpty()) {
+                return quoteContext;
             }
 
-            context.lines = [
+            quoteContext.lines = [
                 SELECT Id, Discount, Quantity, UnitPrice
                 FROM QuoteLineItem
-                WHERE QuoteId = :quotes[0].Id
+                WHERE QuoteId = :matchingQuotes[0].Id
                 WITH USER_MODE
             ];
-        } catch (QueryException accessException) {
+        } catch (QueryException fieldAccessException) {
             // A field or object the user cannot read: same answer as "not found".
             return new QuoteContext();
         }
 
-        context.quote = quotes[0];
-        context.accountName = quotes[0].Account.Name;
-        context.erpCustomerId = quotes[0].Account.ERP_Customer_Id__c;
-        context.hasAccess = true;
+        quoteContext.quote = matchingQuotes[0];
+        quoteContext.accountName = matchingQuotes[0].Account.Name;
+        quoteContext.erpCustomerId = matchingQuotes[0].Account.ERP_Customer_Id__c;
+        quoteContext.hasAccess = true;
 
-        return context;
+        return quoteContext;
     }
 }
