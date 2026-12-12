@@ -21,8 +21,8 @@ private class QG_DiscountPolicyTest {
         };
     }
 
-    private static QG_CreditInfo credit(String status, Integer overdue) {
-        QG_CreditInfo info = new QG_CreditInfo();
+    private static QG_ErpClient.CreditInfo credit(String status, Integer overdue) {
+        QG_ErpClient.CreditInfo info = new QG_ErpClient.CreditInfo();
         info.ok = true;
         info.status = status;
         info.overdueInvoices = overdue;
@@ -83,14 +83,14 @@ private class QG_DiscountPolicyTest {
 
     @IsTest
     static void missingOrFailedCreditIsHeld() {
-        QG_CreditInfo failed = credit('OK', 0);
+        QG_ErpClient.CreditInfo failed = credit('OK', 0);
         failed.ok = false;
-        QG_CreditInfo unknownOk = credit('OK', 0);
+        QG_ErpClient.CreditInfo unknownOk = credit('OK', 0);
         unknownOk.ok = null;
-        List<QG_CreditInfo> cases = new List<QG_CreditInfo>{
+        List<QG_ErpClient.CreditInfo> cases = new List<QG_ErpClient.CreditInfo>{
             null, failed, unknownOk, credit(null, 0), credit('OK', null)
         };
-        for (QG_CreditInfo info : cases) {
+        for (QG_ErpClient.CreditInfo info : cases) {
             QG_DiscountPolicy.Decision d = QG_DiscountPolicy.decide(5, info, tiers());
             Assert.areEqual(QG_DiscountPolicy.Outcome.HELD, d.outcome, 'Should be held for credit: ' + info);
         }

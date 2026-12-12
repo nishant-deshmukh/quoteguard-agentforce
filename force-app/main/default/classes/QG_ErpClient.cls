@@ -1,6 +1,6 @@
 /**
  * Asks the ERP about a customer's credit. Never throws: every failure comes back
- * as a QG_CreditInfo with ok = false and a specific errorMessage. Logs nothing;
+ * as a CreditInfo with ok = false and a specific errorMessage. Logs nothing;
  * the caller logs.
  *
  * ORDER OF OPERATIONS: callouts must happen before any DML in the same
@@ -10,9 +10,17 @@
  */
 public with sharing class QG_ErpClient {
 
+    /** What the ERP said about a customer's credit. ok = false means we could not get a usable answer. */
+    public class CreditInfo {
+        public Boolean ok;
+        public String status;
+        public Integer overdueInvoices;
+        public String errorMessage;
+    }
+
     private static final Integer TIMEOUT_MS = 8000;
 
-    public static QG_CreditInfo getCredit(String erpCustomerId) {
+    public static CreditInfo getCredit(String erpCustomerId) {
 
         if (String.isBlank(erpCustomerId)) {
             return buildFailedCreditResponse('No ERP customer ID was given.');
@@ -70,7 +78,7 @@ public with sharing class QG_ErpClient {
             return buildFailedCreditResponse('The ERP answer has no creditStatus.');
         }
 
-        QG_CreditInfo erpCreditResponse = new QG_CreditInfo();
+        CreditInfo erpCreditResponse = new CreditInfo();
 
         erpCreditResponse.ok = true;
         erpCreditResponse.status = erpCreditStatus;
@@ -83,9 +91,9 @@ public with sharing class QG_ErpClient {
         return erpCreditResponse;
     }
 
-    private static QG_CreditInfo buildFailedCreditResponse(String errorMessage) {
+    private static CreditInfo buildFailedCreditResponse(String errorMessage) {
 
-        QG_CreditInfo erpCreditResponse = new QG_CreditInfo();
+        CreditInfo erpCreditResponse = new CreditInfo();
 
         erpCreditResponse.ok = false;
         erpCreditResponse.errorMessage = errorMessage;

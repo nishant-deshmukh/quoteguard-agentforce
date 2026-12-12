@@ -94,7 +94,7 @@ public with sharing class QG_RequestDiscountAction {
         Result result = new Result();
         QG_QuoteService.QuoteContext quoteContext;
         QG_DiscountPolicy.Decision policyDecision;
-        QG_CreditInfo creditInfo;
+        QG_ErpClient.CreditInfo creditInfo;
         User approverUser;
         User salesManagerUser;
 
@@ -111,7 +111,7 @@ public with sharing class QG_RequestDiscountAction {
     public static List<Result> requestDiscount(List<Request> requests) {
 
         List<QG_Discount_Tier__mdt> sortedTiers = loadSortedTiers();
-        Map<String, QG_CreditInfo> creditByErpCustomerId = new Map<String, QG_CreditInfo>();
+        Map<String, QG_ErpClient.CreditInfo> creditByErpCustomerId = new Map<String, QG_ErpClient.CreditInfo>();
         Map<String, User> userByUsername = new Map<String, User>();
 
         List<RequestPlan> requestPlans = new List<RequestPlan>();
@@ -144,7 +144,7 @@ public with sharing class QG_RequestDiscountAction {
     private static RequestPlan buildPlan(
         Request request,
         List<QG_Discount_Tier__mdt> sortedTiers,
-        Map<String, QG_CreditInfo> creditByErpCustomerId,
+        Map<String, QG_ErpClient.CreditInfo> creditByErpCustomerId,
         Map<String, User> userByUsername
     ) {
 

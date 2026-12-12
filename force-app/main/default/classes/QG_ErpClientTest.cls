@@ -39,17 +39,17 @@ private class QG_ErpClientTest {
         }
     }
 
-    private static QG_CreditInfo callWith(Scenario chosen) {
+    private static QG_ErpClient.CreditInfo callWith(Scenario chosen) {
         Test.setMock(HttpCalloutMock.class, new ErpMock(chosen));
         Test.startTest();
-        QG_CreditInfo info = QG_ErpClient.getCredit('ACME');
+        QG_ErpClient.CreditInfo info = QG_ErpClient.getCredit('ACME');
         Test.stopTest();
         return info;
     }
 
     @IsTest
     static void okAnswerIsParsed() {
-        QG_CreditInfo info = callWith(Scenario.OK);
+        QG_ErpClient.CreditInfo info = callWith(Scenario.OK);
         Assert.isTrue(info.ok);
         Assert.areEqual('OK', info.status);
         Assert.areEqual(0, info.overdueInvoices);
@@ -58,56 +58,56 @@ private class QG_ErpClientTest {
 
     @IsTest
     static void overdueInvoicesAreRead() {
-        QG_CreditInfo info = callWith(Scenario.OVERDUE);
+        QG_ErpClient.CreditInfo info = callWith(Scenario.OVERDUE);
         Assert.isTrue(info.ok);
         Assert.areEqual(2, info.overdueInvoices);
     }
 
     @IsTest
     static void onHoldStatusIsReturnedAsIs() {
-        QG_CreditInfo info = callWith(Scenario.ON_HOLD);
+        QG_ErpClient.CreditInfo info = callWith(Scenario.ON_HOLD);
         Assert.isTrue(info.ok);
         Assert.areEqual('ON_HOLD', info.status);
     }
 
     @IsTest
     static void serverErrorGivesNotOkWithStatus() {
-        QG_CreditInfo info = callWith(Scenario.SERVER_ERROR);
+        QG_ErpClient.CreditInfo info = callWith(Scenario.SERVER_ERROR);
         Assert.isFalse(info.ok);
         Assert.isTrue(info.errorMessage.contains('500'), info.errorMessage);
     }
 
     @IsTest
     static void garbageBodyGivesNotOk() {
-        QG_CreditInfo info = callWith(Scenario.GARBAGE);
+        QG_ErpClient.CreditInfo info = callWith(Scenario.GARBAGE);
         Assert.isFalse(info.ok);
         Assert.isTrue(info.errorMessage.contains('not valid JSON'), info.errorMessage);
     }
 
     @IsTest
     static void jsonThatIsNotAnObjectGivesNotOk() {
-        QG_CreditInfo info = callWith(Scenario.NOT_AN_OBJECT);
+        QG_ErpClient.CreditInfo info = callWith(Scenario.NOT_AN_OBJECT);
         Assert.isFalse(info.ok);
         Assert.isTrue(info.errorMessage.contains('not a JSON object'), info.errorMessage);
     }
 
     @IsTest
     static void missingOverdueCountIsLeftNullForThePolicyToHold() {
-        QG_CreditInfo info = callWith(Scenario.NO_OVERDUE_COUNT);
+        QG_ErpClient.CreditInfo info = callWith(Scenario.NO_OVERDUE_COUNT);
         Assert.isTrue(info.ok);
         Assert.isNull(info.overdueInvoices);
     }
 
     @IsTest
     static void missingCreditStatusGivesNotOk() {
-        QG_CreditInfo info = callWith(Scenario.NO_STATUS);
+        QG_ErpClient.CreditInfo info = callWith(Scenario.NO_STATUS);
         Assert.isFalse(info.ok);
         Assert.isTrue(info.errorMessage.contains('creditStatus'), info.errorMessage);
     }
 
     @IsTest
     static void calloutExceptionGivesNotOk() {
-        QG_CreditInfo info = callWith(Scenario.UNREACHABLE);
+        QG_ErpClient.CreditInfo info = callWith(Scenario.UNREACHABLE);
         Assert.isFalse(info.ok);
         Assert.isTrue(info.errorMessage.contains('could not be reached'), info.errorMessage);
     }
@@ -115,7 +115,7 @@ private class QG_ErpClientTest {
     @IsTest
     static void blankIdMakesNoCallout() {
         // No mock is set: a real callout attempt would fail the test.
-        QG_CreditInfo info = QG_ErpClient.getCredit('  ');
+        QG_ErpClient.CreditInfo info = QG_ErpClient.getCredit('  ');
         Assert.isFalse(info.ok);
         Assert.isTrue(info.errorMessage.contains('No ERP customer ID'), info.errorMessage);
     }

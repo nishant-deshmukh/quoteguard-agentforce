@@ -26,7 +26,7 @@ public with sharing class QG_DiscountPolicy {
     /** The order of these checks is the policy. Do not reorder them. */
     public static Decision decide(
         Decimal requestedPct,
-        QG_CreditInfo credit,
+        QG_ErpClient.CreditInfo credit,
         List<QG_Discount_Tier__mdt> tiers
     ) {
 
