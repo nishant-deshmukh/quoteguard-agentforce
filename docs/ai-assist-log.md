@@ -28,3 +28,9 @@ Notes on where AI-drafted code was changed after review. Started in QG-03; QG-11
 | Change | Why |
 |---|---|
 | Merged `QG_CreditInfo` into `QG_ErpClient.CreditInfo` and `QG_QuoteService` into `QG_RequestDiscountAction.getQuoteContext`; replaced `QG_GetQuoteSummaryAction` with the flow `QG_Quote_Get_Summary`. Claude Code drafted the flow XML; it was deployed as a draft, debugged in Flow Builder, then activated. | Five Apex classes instead of nine, with no change in behaviour. The read-only summary needs no code. Known difference: the old action wrote an `Agent_Action_Log__c` row, the flow does not. |
+
+## QG-07: flow applies the approved discount
+
+| Change | Why |
+|---|---|
+| Built `Quote Exception \| After Update \| Apply Approved Discount` in Flow Builder with Claude Code driving the UI: one record-triggered flow with a Decision (Approved, Rejected, Approved Without Discount). Approved updates the quote lines, marks the exception applied and logs Success; Rejected logs Blocked; every write has a fault path to a Failed log. Claude Code also ran the edge-case tests and found that an approved exception with a blank discount logged Success and cleared line discounts, so V2 adds the Approved Without Discount path (Missing Data log, no line change). | One flow per object per trigger type, so a Decision instead of a second flow. A failure never approves (design rule 4). Added the log fields to the Agent Action Log page layout so the audit trail is visible in the UI. |
