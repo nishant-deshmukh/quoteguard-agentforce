@@ -13,62 +13,83 @@ public with sharing class QG_ErpClient {
     private static final Integer TIMEOUT_MS = 8000;
 
     public static QG_CreditInfo getCredit(String erpCustomerId) {
+
         if (String.isBlank(erpCustomerId)) {
-            return failed('No ERP customer ID was given.');
+            return buildFailedCreditResponse('No ERP customer ID was given.');
         }
 
-        HttpRequest req = new HttpRequest();
-        req.setEndpoint(
+        HttpRequest erpHttpRequest = new HttpRequest();
+
+        erpHttpRequest.setEndpoint(
             'callout:QG_ERP/erp/customers/' +
             EncodingUtil.urlEncode(erpCustomerId, 'UTF-8') +
             '/credit'
         );
-        req.setMethod('GET');
-        req.setTimeout(TIMEOUT_MS);
 
-        HttpResponse res;
+        erpHttpRequest.setMethod('GET');
+        erpHttpRequest.setTimeout(TIMEOUT_MS);
+
+        HttpResponse erpHttpResponse;
+
         try {
-            res = new Http().send(req);
-        } catch (CalloutException e) {
-            return failed('The ERP could not be reached: ' + e.getMessage());
+            erpHttpResponse = new Http().send(erpHttpRequest);
+        } catch (CalloutException calloutException) {
+            return buildFailedCreditResponse(
+                'The ERP could not be reached: ' + calloutException.getMessage()
+            );
         }
 
-        if (res.getStatusCode() < 200 || res.getStatusCode() > 299) {
-            return failed('The ERP answered with status ' + res.getStatusCode() + '.');
+        Integer httpStatusCode = erpHttpResponse.getStatusCode();
+
+        if (httpStatusCode < 200 || httpStatusCode > 299) {
+            return buildFailedCreditResponse(
+                'The ERP answered with status ' + httpStatusCode + '.'
+            );
         }
 
-        Object parsed;
+        Object parsedJsonResponse;
+
         try {
-            parsed = JSON.deserializeUntyped(res.getBody());
-        } catch (JSONException e) {
-            return failed('The ERP answer was not valid JSON.');
+            parsedJsonResponse = JSON.deserializeUntyped(erpHttpResponse.getBody());
+        } catch (JSONException jsonException) {
+            return buildFailedCreditResponse('The ERP answer was not valid JSON.');
         }
 
-        if (!(parsed instanceof Map<String, Object>)) {
-            return failed('The ERP answer was not a JSON object.');
+        if (!(parsedJsonResponse instanceof Map<String, Object>)) {
+            return buildFailedCreditResponse('The ERP answer was not a JSON object.');
         }
-        Map<String, Object> body = (Map<String, Object>) parsed;
 
-        String status = body.get('creditStatus') instanceof String
-            ? (String) body.get('creditStatus')
+        Map<String, Object> erpResponseBody =
+            (Map<String, Object>) parsedJsonResponse;
+
+        String erpCreditStatus = erpResponseBody.get('creditStatus') instanceof String
+            ? (String) erpResponseBody.get('creditStatus')
             : null;
-        if (String.isBlank(status)) {
-            return failed('The ERP answer has no creditStatus.');
+
+        if (String.isBlank(erpCreditStatus)) {
+            return buildFailedCreditResponse('The ERP answer has no creditStatus.');
         }
 
-        QG_CreditInfo info = new QG_CreditInfo();
-        info.ok = true;
-        info.status = status;
-        info.overdueInvoices = body.get('overdueInvoices') instanceof Integer
-            ? (Integer) body.get('overdueInvoices')
-            : null;
-        return info;
+        QG_CreditInfo erpCreditResponse = new QG_CreditInfo();
+
+        erpCreditResponse.ok = true;
+        erpCreditResponse.status = erpCreditStatus;
+
+        erpCreditResponse.overdueInvoices =
+            erpResponseBody.get('overdueInvoices') instanceof Integer
+                ? (Integer) erpResponseBody.get('overdueInvoices')
+                : null;
+
+        return erpCreditResponse;
     }
 
-    private static QG_CreditInfo failed(String message) {
-        QG_CreditInfo info = new QG_CreditInfo();
-        info.ok = false;
-        info.errorMessage = message;
-        return info;
+    private static QG_CreditInfo buildFailedCreditResponse(String errorMessage) {
+
+        QG_CreditInfo erpCreditResponse = new QG_CreditInfo();
+
+        erpCreditResponse.ok = false;
+        erpCreditResponse.errorMessage = errorMessage;
+
+        return erpCreditResponse;
     }
 }
