@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GenAiFunction xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Requests a discount on a quote. Checks the customer credit, then applies the discount, sends it for approval, blocks it or holds it. Always relay the message it returns.</description>
+    <invocationTarget>QG_RequestDiscountAction</invocationTarget>
+    <invocationTargetType>apex</invocationTargetType>
+    <isConfirmationRequired>false</isConfirmationRequired>
+    <isIncludeInProgressIndicator>true</isIncludeInProgressIndicator>
+    <masterLabel>Request Discount</masterLabel>
+    <progressIndicatorMessage>Requesting the discount...</progressIndicatorMessage>
+</GenAiFunction>
