@@ -1,0 +1,388 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<Flow xmlns="http://soap.sforce.com/2006/04/metadata">
+    <apiVersion>64.0</apiVersion>
+    <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
+    <assignments>
+        <name>Assign_Fault_Message</name>
+        <label>Assign Fault Message</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>summary</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>CONST_NoAccessMessage</elementReference>
+            </value>
+        </assignmentItems>
+    </assignments>
+    <assignments>
+        <name>Assign_Missing_Message</name>
+        <label>Assign Missing Message</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>summary</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>CONST_MissingMessage</elementReference>
+            </value>
+        </assignmentItems>
+    </assignments>
+    <assignments>
+        <name>Assign_No_Access_Message</name>
+        <label>Assign No Access Message</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>summary</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>CONST_NoAccessMessage</elementReference>
+            </value>
+        </assignmentItems>
+    </assignments>
+    <assignments>
+        <name>Assign_Summary</name>
+        <label>Assign Summary</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>summary</assignToReference>
+            <operator>Assign</operator>
+            <value>
+                <elementReference>forT_Summary</elementReference>
+            </value>
+        </assignmentItems>
+    </assignments>
+    <assignments>
+        <name>Count_One_Line</name>
+        <label>Count One Line</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignmentItems>
+            <assignToReference>lineCount</assignToReference>
+            <operator>Add</operator>
+            <value>
+                <numberValue>1.0</numberValue>
+            </value>
+        </assignmentItems>
+        <connector>
+            <targetReference>Loop_Quote_Lines</targetReference>
+        </connector>
+    </assignments>
+    <constants>
+        <name>CONST_MissingMessage</name>
+        <dataType>String</dataType>
+        <value>
+            <stringValue>I need the quote (an ID or a quote number) before I can do that.</stringValue>
+        </value>
+    </constants>
+    <constants>
+        <description>Same text for &quot;not found&quot;, &quot;not allowed&quot; and a failed read, on purpose: the caller cannot tell them apart.</description>
+        <name>CONST_NoAccessMessage</name>
+        <dataType>String</dataType>
+        <value>
+            <stringValue>I can&apos;t find that quote, or you don&apos;t have access to it.</stringValue>
+        </value>
+    </constants>
+    <decisions>
+        <name>Has_Quote_Reference</name>
+        <label>Has Quote Reference</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Assign_Missing_Message</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>No Reference</defaultConnectorLabel>
+        <rules>
+            <name>Reference_Given</name>
+            <conditionLogic>or</conditionLogic>
+            <conditions>
+                <leftValueReference>quoteId</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <conditions>
+                <leftValueReference>quoteNumber</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Which_Reference</targetReference>
+            </connector>
+            <label>Reference Given</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <name>Quote_Found</name>
+        <label>Quote Found</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Assign_No_Access_Message</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Not Found or No Access</defaultConnectorLabel>
+        <rules>
+            <name>Quote_Was_Read</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>quoteRecord.Id</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Get_Account</targetReference>
+            </connector>
+            <label>Quote Was Read</label>
+        </rules>
+    </decisions>
+    <decisions>
+        <name>Which_Reference</name>
+        <label>Which Reference</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <defaultConnector>
+            <targetReference>Get_Quote_By_Number</targetReference>
+        </defaultConnector>
+        <defaultConnectorLabel>Use Quote Number</defaultConnectorLabel>
+        <rules>
+            <name>Use_Quote_Id</name>
+            <conditionLogic>and</conditionLogic>
+            <conditions>
+                <leftValueReference>quoteId</leftValueReference>
+                <operator>IsNull</operator>
+                <rightValue>
+                    <booleanValue>false</booleanValue>
+                </rightValue>
+            </conditions>
+            <connector>
+                <targetReference>Get_Quote_By_Id</targetReference>
+            </connector>
+            <label>Use Quote ID</label>
+        </rules>
+    </decisions>
+    <description>Read only. Returns a short text summary of a quote the running user can see: quote number, account, status, line count, total and current discount. Replaces the QG_GetQuoteSummaryAction Apex class. Runs in the context of the user who launches it, so object access, field access and sharing all apply.</description>
+    <environments>Default</environments>
+    <formulas>
+        <description>The summary text returned to the agent.</description>
+        <name>forT_Summary</name>
+        <dataType>String</dataType>
+        <expression>&quot;Quote &quot; &amp; {!quoteRecord.QuoteNumber}
+&amp; &quot; for &quot; &amp; IF(ISBLANK({!accountRecord.Name}), &quot;an unknown account&quot;, {!accountRecord.Name})
+&amp; &quot;. Status: &quot; &amp; TEXT({!quoteRecord.Status})
+&amp; &quot;. Lines: &quot; &amp; TEXT({!lineCount})
+&amp; &quot;. Total: &quot; &amp; TEXT({!quoteRecord.GrandTotal})
+&amp; &quot;. Current discount: &quot; &amp; IF(ISBLANK({!quoteRecord.Discount}), &quot;0&quot;, TEXT({!quoteRecord.Discount})) &amp; &quot;%.&quot;</expression>
+    </formulas>
+    <interviewLabel>Quote | Autolaunched | Get Quote Summary {!$Flow.CurrentDateTime}</interviewLabel>
+    <label>Quote | Autolaunched | Get Quote Summary</label>
+    <loops>
+        <name>Loop_Quote_Lines</name>
+        <label>Loop Quote Lines</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <collectionReference>quoteLines</collectionReference>
+        <iterationOrder>Asc</iterationOrder>
+        <nextValueConnector>
+            <targetReference>Count_One_Line</targetReference>
+        </nextValueConnector>
+        <noMoreValuesConnector>
+            <targetReference>Assign_Summary</targetReference>
+        </noMoreValuesConnector>
+    </loops>
+    <processMetadataValues>
+        <name>BuilderType</name>
+        <value>
+            <stringValue>LightningFlowBuilder</stringValue>
+        </value>
+    </processMetadataValues>
+    <processMetadataValues>
+        <name>CanvasMode</name>
+        <value>
+            <stringValue>AUTO_LAYOUT_CANVAS</stringValue>
+        </value>
+    </processMetadataValues>
+    <processType>AutoLaunchedFlow</processType>
+    <recordLookups>
+        <name>Get_Account</name>
+        <label>Get Account</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Get_Quote_Lines</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Assign_Fault_Message</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>quoteRecord.AccountId</elementReference>
+            </value>
+        </filters>
+        <object>Account</object>
+        <outputReference>accountRecord</outputReference>
+        <queriedFields>Id</queriedFields>
+        <queriedFields>Name</queriedFields>
+    </recordLookups>
+    <recordLookups>
+        <name>Get_Quote_By_Id</name>
+        <label>Get Quote By ID</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>true</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Quote_Found</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Assign_Fault_Message</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>Id</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>quoteId</elementReference>
+            </value>
+        </filters>
+        <object>Quote</object>
+        <outputReference>quoteRecord</outputReference>
+        <queriedFields>Id</queriedFields>
+        <queriedFields>QuoteNumber</queriedFields>
+        <queriedFields>Status</queriedFields>
+        <queriedFields>GrandTotal</queriedFields>
+        <queriedFields>Discount</queriedFields>
+        <queriedFields>AccountId</queriedFields>
+    </recordLookups>
+    <recordLookups>
+        <name>Get_Quote_By_Number</name>
+        <label>Get Quote By Number</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>true</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Quote_Found</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Assign_Fault_Message</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>QuoteNumber</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>quoteNumber</elementReference>
+            </value>
+        </filters>
+        <object>Quote</object>
+        <outputReference>quoteRecord</outputReference>
+        <queriedFields>Id</queriedFields>
+        <queriedFields>QuoteNumber</queriedFields>
+        <queriedFields>Status</queriedFields>
+        <queriedFields>GrandTotal</queriedFields>
+        <queriedFields>Discount</queriedFields>
+        <queriedFields>AccountId</queriedFields>
+    </recordLookups>
+    <recordLookups>
+        <name>Get_Quote_Lines</name>
+        <label>Get Quote Lines</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Loop_Quote_Lines</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Assign_Fault_Message</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>QuoteId</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>quoteRecord.Id</elementReference>
+            </value>
+        </filters>
+        <object>QuoteLineItem</object>
+        <outputReference>quoteLines</outputReference>
+        <queriedFields>Id</queriedFields>
+    </recordLookups>
+    <runInMode>DefaultMode</runInMode>
+    <start>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <connector>
+            <targetReference>Has_Quote_Reference</targetReference>
+        </connector>
+    </start>
+    <status>Active</status>
+    <variables>
+        <name>accountRecord</name>
+        <dataType>SObject</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+        <objectType>Account</objectType>
+    </variables>
+    <variables>
+        <description>Whole lines counted while looping the quote lines.</description>
+        <name>lineCount</name>
+        <dataType>Number</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+        <scale>0</scale>
+        <value>
+            <numberValue>0.0</numberValue>
+        </value>
+    </variables>
+    <variables>
+        <description>The Salesforce record ID of the quote. Optional if the quote number is given.</description>
+        <name>quoteId</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>true</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <name>quoteLines</name>
+        <dataType>SObject</dataType>
+        <isCollection>true</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+        <objectType>QuoteLineItem</objectType>
+    </variables>
+    <variables>
+        <description>The quote number, for example 00000012. Optional if the quote ID is given.</description>
+        <name>quoteNumber</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>true</isInput>
+        <isOutput>false</isOutput>
+    </variables>
+    <variables>
+        <name>quoteRecord</name>
+        <dataType>SObject</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>false</isOutput>
+        <objectType>Quote</objectType>
+    </variables>
+    <variables>
+        <description>A short text summary of the quote, or a friendly message when the quote cannot be read. Relay it as it is.</description>
+        <name>summary</name>
+        <dataType>String</dataType>
+        <isCollection>false</isCollection>
+        <isInput>false</isInput>
+        <isOutput>true</isOutput>
+    </variables>
+</Flow>
