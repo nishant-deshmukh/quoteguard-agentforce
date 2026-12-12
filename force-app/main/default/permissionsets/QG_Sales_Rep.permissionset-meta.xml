@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
     <classAccesses>
-        <apexClass>QG_GetQuoteSummaryAction</apexClass>
+        <apexClass>QG_ActionLogger</apexClass>
         <enabled>true</enabled>
     </classAccesses>
     <classAccesses>
@@ -91,6 +91,10 @@
         <field>Quote_Exception__c.Requested_Discount__c</field>
         <readable>true</readable>
     </fieldPermissions>
+    <flowAccesses>
+        <enabled>true</enabled>
+        <flow>QG_Quote_Get_Summary</flow>
+    </flowAccesses>
     <hasActivationRequired>false</hasActivationRequired>
     <label>QG Sales Rep</label>
     <objectPermissions>

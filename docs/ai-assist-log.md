@@ -22,3 +22,9 @@ Notes on where AI-drafted code was changed after review. Started in QG-03; QG-11
 - Ran the policy in Execute Anonymous against the real tiers with an `ORDER BY` query. The outcomes matched.
 
 **Result:** 13 tests pass, `QG_DiscountPolicy` at 100% coverage.
+
+## QG-06R: consolidate classes, summary moves to Flow
+
+| Change | Why |
+|---|---|
+| Merged `QG_CreditInfo` into `QG_ErpClient.CreditInfo` and `QG_QuoteService` into `QG_RequestDiscountAction.getQuoteContext`; replaced `QG_GetQuoteSummaryAction` with the flow `QG_Quote_Get_Summary`. Claude Code drafted the flow XML; it was deployed as a draft, debugged in Flow Builder, then activated. | Five Apex classes instead of nine, with no change in behaviour. The read-only summary needs no code. Known difference: the old action wrote an `Agent_Action_Log__c` row, the flow does not. |
