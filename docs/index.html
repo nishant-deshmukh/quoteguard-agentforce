@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>An AI agent that knows when to say no</title>
+<meta name="claude:search" content="A short illustrated article about QuoteGuard, a Salesforce Agentforce agent that handles discount requests on quotes. It explains with flow diagrams, a tier scale, a try-it scenario picker and a test table how the agent copes with missing data, respects user access and never approves on a failure. Styled like a Medium post: one reading column, serif body text, colored diagrams.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@500;600;700&family=Source+Serif+4:ital,wght@0,400;0,600;1,400&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: one 680px reading column like a Medium post; diagrams are stacked HTML steps so they reflow on a phone. */
+:root {
+  --paper: #fafbfc;
+  --ink: #1d232b;
+  --muted: #5d6874;
+  --line: #d9dfe6;
+  --accent: #0b6e7a;
+  --tint: #eef3f7;
+  --good: #2e7d32;
+  --warn: #b26a00;
+  --bad: #b3261e;
+  --plum: #5b3e96;
+  --navy: #1f3864;
+  --display: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --body: "Source Serif 4", Georgia, "Times New Roman", serif;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #14181d; --ink: #e6eaee; --muted: #9aa5b1; --line: #2c343d; --accent: #4cc3d1; --tint: #1c232a;
+    --good: #5fbf64; --warn: #e0a040; --bad: #f08a82; --plum: #a58be0; --navy: #5f86c7;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #14181d; --ink: #e6eaee; --muted: #9aa5b1; --line: #2c343d; --accent: #4cc3d1; --tint: #1c232a;
+  --good: #5fbf64; --warn: #e0a040; --bad: #f08a82; --plum: #a58be0; --navy: #5f86c7;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--body); font-size: 20px; line-height: 1.62; }
+.wrap { max-width: 680px; margin: 0 auto; padding: 40px 20px 80px; }
+.kicker { font-family: var(--display); font-weight: 600; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin: 0 0 14px; }
+h1 { font-family: var(--display); font-weight: 700; font-size: clamp(34px, 6vw, 48px); line-height: 1.08; letter-spacing: -.02em; margin: 0 0 14px; text-wrap: balance; }
+.sub { font-size: 22px; line-height: 1.4; color: var(--muted); margin: 0 0 22px; text-wrap: balance; }
+.by { display: flex; align-items: center; gap: 12px; font-family: var(--display); font-size: 14px; color: var(--muted); padding: 14px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-bottom: 34px; }
+.avatar { width: 38px; height: 38px; border-radius: 50%; background: var(--navy); color: #fff; display: grid; place-items: center; font-weight: 700; font-size: 14px; flex: none; }
+.by b { color: var(--ink); font-weight: 600; display: block; }
+h2 { font-family: var(--display); font-weight: 700; font-size: 28px; line-height: 1.2; letter-spacing: -.01em; margin: 52px 0 14px; text-wrap: balance; }
+p { margin: 0 0 22px; }
+a { color: var(--accent); }
+strong { font-weight: 600; }
+.pull { font-family: var(--display); font-weight: 600; font-size: 26px; line-height: 1.3; letter-spacing: -.01em; border-left: 4px solid var(--accent); padding: 4px 0 4px 20px; margin: 30px 0; text-wrap: balance; }
+ul.q { padding-left: 22px; margin: 0 0 22px; }
+ul.q li { margin-bottom: 8px; }
+
+.stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 26px 0 8px; }
+.stat { background: var(--tint); border-radius: 10px; padding: 14px 8px; text-align: center; }
+.stat b { display: block; font-family: var(--display); font-size: 30px; font-weight: 700; color: var(--navy); line-height: 1; font-variant-numeric: tabular-nums; }
+.stat span { font-family: var(--display); font-size: 12px; color: var(--muted); }
+@media (max-width: 520px) { .stats { grid-template-columns: repeat(3, 1fr); } }
+
+figure { margin: 30px 0; }
+figcaption { font-family: var(--display); font-size: 14px; color: var(--muted); margin-top: 10px; }
+
+/* diagram: boxes joined by labelled arrows */
+.flow { display: grid; gap: 0; font-family: var(--display); }
+.step { display: grid; grid-template-columns: 210px 1fr; gap: 14px; align-items: center; }
+.box { color: #fff; border-radius: 10px; padding: 11px 14px; font-weight: 600; font-size: 15px; line-height: 1.25; }
+.box small { display: block; font-weight: 500; font-size: 12.5px; opacity: .92; margin-top: 2px; }
+.note { font-size: 14.5px; line-height: 1.45; color: var(--ink); }
+.arrow { display: grid; grid-template-columns: 210px 1fr; gap: 14px; align-items: center; min-height: 34px; }
+.arrow i { font-style: normal; text-align: center; color: var(--muted); font-size: 17px; line-height: 1; }
+.arrow span { font-size: 12.5px; color: var(--muted); }
+.c-navy { background: #1f3864; } .c-teal { background: #0b6e7a; } .c-plum { background: #5b3e96; }
+.c-amber { background: #b26a00; } .c-green { background: #2e7d32; } .c-grey { background: #4f5963; } .c-red { background: #b3261e; }
+@media (max-width: 560px) {
+  .step, .arrow { grid-template-columns: 1fr; gap: 6px; }
+  .arrow i { text-align: left; padding-left: 14px; }
+  .step { margin-bottom: 2px; }
+}
+
+/* tier scale */
+.scale { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; font-family: var(--display); margin: 8px 0 6px; }
+.tier { border-radius: 10px; padding: 14px 14px 16px; color: #fff; }
+.tier b { font-size: 24px; display: block; line-height: 1.1; }
+.tier span { font-size: 13.5px; display: block; margin-top: 6px; opacity: .95; }
+@media (max-width: 520px) { .scale { grid-template-columns: 1fr; } }
+
+/* try it */
+.try { background: var(--tint); border-radius: 14px; padding: 20px; margin: 26px 0; font-family: var(--display); }
+.try h3 { margin: 0 0 4px; font-size: 18px; }
+.try p.hint { font-size: 14px; color: var(--muted); margin: 0 0 14px; font-family: var(--display); }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.chips button { font: 600 14px var(--display); color: var(--ink); background: var(--paper); border: 1.5px solid var(--line); border-radius: 999px; padding: 8px 14px; cursor: pointer; }
+.chips button:hover { border-color: var(--accent); }
+.chips button[aria-pressed="true"] { background: var(--navy); border-color: var(--navy); color: #fff; }
+.chips button:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.out { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; }
+.pill { display: inline-block; font-weight: 700; font-size: 13px; letter-spacing: .04em; color: #fff; padding: 4px 11px; border-radius: 999px; margin-bottom: 12px; }
+.out dl { margin: 0; display: grid; gap: 10px; }
+.out dt { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 600; }
+.out dd { margin: 2px 0 0; font-size: 15.5px; line-height: 1.45; }
+.say { font-family: var(--body); font-style: italic; font-size: 17px; }
+
+table { border-collapse: collapse; width: 100%; font-family: var(--display); font-size: 14.5px; }
+.tw { overflow-x: auto; margin: 22px 0; }
+th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+td b { font-weight: 700; }
+.t-good { color: var(--good); } .t-warn { color: var(--warn); } .t-bad { color: var(--bad); } .t-plum { color: var(--plum); }
+
+.three { display: grid; gap: 14px; margin: 22px 0; }
+.q3 { border: 1px solid var(--line); border-radius: 12px; padding: 16px 18px; font-family: var(--display); }
+.q3 b { display: block; font-size: 15px; margin-bottom: 4px; }
+.q3 span { font-size: 15px; color: var(--muted); line-height: 1.45; display: block; }
+.q3 em { font-style: normal; color: var(--good); font-weight: 700; }
+.foot { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line); font-family: var(--display); font-size: 14px; color: var(--muted); }
+@media (prefers-reduced-motion: no-preference) { .chips button { transition: background .15s, border-color .15s; } }
+</style>
+</head>
+<body>
+<main class="wrap">
+
+<p class="kicker">Salesforce &middot; Agentforce</p>
+<h1>An AI agent that knows when to say no</h1>
+<p class="sub">What happens after the demo works: a discount agent that handles missing data, respects who can see what, and never approves on a failure.</p>
+<div class="by">
+  <div class="avatar" aria-hidden="true">ND</div>
+  <div><b>Nishant Deshmukh</b>13 December 2026 &middot; 4 min read</div>
+</div>
+
+<p>Getting an AI agent to answer a question is easy. The hard part comes next. What does it do when the customer record is half empty, the credit system is down, or the rep asks for a discount nobody should give?</p>
+<p>I built <strong>QuoteGuard</strong> to answer exactly that. It is an Agentforce agent that sales reps use to request discounts on quotes. A made-up client (my org is called Kestrel) gave me three conditions:</p>
+<ul class="q">
+  <li>It must cope with <strong>incomplete data</strong>.</li>
+  <li>It must respect <strong>what each user can see</strong>.</li>
+  <li>The team must be able to <strong>trust it with the next step</strong> in a real workflow.</li>
+</ul>
+
+<h2>The one idea</h2>
+<p class="pull">The agent talks. Apex decides.</p>
+<p>The model never works out a discount limit or an approval. It collects two things, the quote and the percent, and passes them to one Apex action. Apex checks the rules, does the work and writes back a fixed sentence. The agent repeats that sentence. Because the rules live in code and Custom Metadata, nobody can talk the agent into a bigger discount.</p>
+
+<div class="stats" role="list">
+  <div class="stat" role="listitem"><b>1</b><span>agent</span></div>
+  <div class="stat" role="listitem"><b>3</b><span>actions</span></div>
+  <div class="stat" role="listitem"><b>5</b><span>Apex classes</span></div>
+  <div class="stat" role="listitem"><b>2</b><span>flows</span></div>
+  <div class="stat" role="listitem"><b>46</b><span>tests, all pass</span></div>
+</div>
+
+<h2>One request, start to finish</h2>
+<p>A rep types: <em>&ldquo;Apply 18% to quote 00000012.&rdquo;</em> This is the path it takes.</p>
+
+<figure>
+<div class="flow" role="group" aria-label="Path of one discount request from the rep to the reply">
+  <div class="step"><div class="box c-navy">Rep<small>logged-in user</small></div><div class="note">The agent runs <strong>as this user</strong>, so it only sees what the rep can see.</div></div>
+  <div class="arrow"><i>&#9660;</i><span>quote + percent</span></div>
+  <div class="step"><div class="box c-teal">QuoteGuard agent<small>collects, never decides</small></div><div class="note">Asks for anything missing. Never guesses. Never works out tiers itself.</div></div>
+  <div class="arrow"><i>&#9660;</i><span>calls one action</span></div>
+  <div class="step"><div class="box c-plum">Request Discount<small>Apex, phase 1: read and decide</small></div><div class="note">Checks the input, reads the quote in user mode, then asks the ERP about the customer&rsquo;s credit. Nothing is written yet.</div></div>
+  <div class="arrow"><i>&#9660;</i><span>customer id</span></div>
+  <div class="step"><div class="box c-amber">ERP credit check<small>QG_ErpClient</small></div><div class="note">Never throws. Any bad answer comes back as &ldquo;not ok&rdquo; with a reason.</div></div>
+  <div class="arrow"><i>&#9660;</i><span>percent + credit + tiers</span></div>
+  <div class="step"><div class="box c-green">Policy<small>QG_DiscountPolicy</small></div><div class="note">A pure function. Returns one of five outcomes. Limits come from Custom Metadata.</div></div>
+  <div class="arrow"><i>&#9660;</i><span>decision</span></div>
+  <div class="step"><div class="box c-plum">Request Discount<small>Apex, phase 2: act</small></div><div class="note">Applies the discount, or sends it for approval, or blocks it, or holds it. Any error rolls everything back.</div></div>
+  <div class="arrow"><i>&#9660;</i><span>one row per request</span></div>
+  <div class="step"><div class="box c-grey">Audit log<small>Agent_Action_Log__c</small></div><div class="note">Records the outcome, the approver and who owns the next step.</div></div>
+  <div class="arrow"><i>&#9660;</i><span>fixed sentence</span></div>
+  <div class="step"><div class="box c-teal">Reply to the rep<small>relayed word for word</small></div><div class="note">&ldquo;A 18% discount needs approval. I sent it to Reviewer. Nothing changes on the quote until they approve.&rdquo;</div></div>
+</div>
+<figcaption>Two phases on purpose: Salesforce does not allow a callout after a write in the same transaction, so every callout runs first.</figcaption>
+</figure>
+
+<h2>The rules sit in a table, not in the prompt</h2>
+<div class="scale">
+  <div class="tier c-green"><b>0 to 15%</b><span>Applied automatically to every line</span></div>
+  <div class="tier c-amber"><b>15 to 20%</b><span>Needs the Manager to approve</span></div>
+  <div class="tier c-plum"><b>20 to 100%</b><span>Needs the Director to approve</span></div>
+</div>
+<p style="font-size:16px;color:var(--muted);font-family:var(--display);margin-top:10px">Each tier is a Custom Metadata record. Changing a limit or an approver is a settings edit, not a deployment. Custom terms follow a second rule: the quote total must reach 500,000, or the request goes to Deal Desk.</p>
+
+<h2>When the data is incomplete</h2>
+<p>This is the case that matters most. Say the ERP is down when a rep asks for a discount. A tempting design would shrug and approve. QuoteGuard does the opposite.</p>
+
+<figure>
+<div class="flow" role="group" aria-label="What happens when the ERP gives no usable answer">
+  <div class="step"><div class="box c-amber">ERP is down<small>or sends broken data</small></div><div class="note">Timeout, server error, invalid JSON, or a missing credit status. All look the same to the policy.</div></div>
+  <div class="arrow"><i>&#9660;</i><span>credit = not ok</span></div>
+  <div class="step"><div class="box c-green">Policy says HELD<small>an incomplete answer is no answer</small></div><div class="note">A failure never approves.</div></div>
+  <div class="arrow"><i>&#9660;</i><span>three writes, no discount</span></div>
+  <div class="step"><div class="box c-red">Held for a human<small>quote and task</small></div><div class="note">The quote is marked <strong>Needs Review</strong>. The Sales Manager gets a task with the ERP error. A &ldquo;Held&rdquo; record explains why.</div></div>
+  <div class="arrow"><i>&#9660;</i><span>fixed sentence</span></div>
+  <div class="step"><div class="box c-teal">Reply to the rep<small>honest and short</small></div><div class="note">&ldquo;I couldn&rsquo;t check this customer&rsquo;s credit, so I&rsquo;ve held the request. No discount was applied.&rdquo;</div></div>
+</div>
+</figure>
+
+<h3 style="font-family:var(--display);font-size:18px;margin:34px 0 4px">Try a request</h3>
+<p style="font-size:16px;color:var(--muted);font-family:var(--display);margin-bottom:0">Pick a situation to see what the system does and what the rep hears.</p>
+
+<section class="try" aria-label="Scenario picker">
+  <div class="chips" id="chips" role="group" aria-label="Situations"></div>
+  <div class="out" id="out" aria-live="polite"></div>
+</section>
+
+<h2>It acts as the user</h2>
+<p>An employee agent runs as the rep who is logged in, so every query and every write uses <strong>user mode</strong>. If a rep cannot see a quote, the agent gets the same answer as for a quote that does not exist, so it cannot be used to poke around. There is one deliberate exception: setting the custom-terms flag, which reps cannot edit by hand. The real control is the 500,000 check, written in code right before that write.</p>
+
+<h2>What I tested</h2>
+<div class="tw">
+<table>
+  <thead><tr><th>Situation</th><th>Result</th><th>What happened</th></tr></thead>
+  <tbody>
+    <tr><td>10% on a clean customer</td><td><b class="t-good">Applied</b></td><td>Line went from 7% to 10%, with a log row.</td></tr>
+    <tr><td>18% or 25%</td><td><b class="t-plum">Approval</b></td><td>Sent to the Manager or Director. Nothing changed yet.</td></tr>
+    <tr><td>10% with overdue invoices</td><td><b class="t-plum">Approval</b></td><td>A small discount is escalated anyway.</td></tr>
+    <tr><td>Customer on credit hold</td><td><b class="t-bad">Blocked</b></td><td>Nothing applied.</td></tr>
+    <tr><td>ERP down, or broken JSON</td><td><b class="t-warn">Held</b></td><td>Quote set to Needs Review, task created.</td></tr>
+    <tr><td>Missing percent or quote</td><td><b class="t-warn">Asks</b></td><td>Nothing changed, the agent asks for the value.</td></tr>
+    <tr><td>Rep without access</td><td><b class="t-bad">No access</b></td><td>Same reply as &ldquo;not found&rdquo;.</td></tr>
+    <tr><td>Same request twice</td><td><b class="t-plum">One approval</b></td><td>Second one is not sent.</td></tr>
+    <tr><td>Save fails halfway</td><td><b class="t-bad">Rolled back</b></td><td>No partial discount.</td></tr>
+  </tbody>
+</table>
+</div>
+<p>All 46 Apex tests pass, and the main paths were also run in the chat panel as a real user. Three classes have 100% coverage and the two action classes are above 90%.</p>
+
+<h2>Two things I found myself</h2>
+<p>While testing as the Reviewer user, I found two gaps the first build missed.</p>
+<ul class="q">
+  <li><strong>Duplicate approvals.</strong> Asking twice for the same 20% sent the approver two requests. The action now spots an open one and says so.</li>
+  <li><strong>No name on the audit trail.</strong> The flow that applies an approved discount did not record who approved it. It now does, for approvals and rejections.</li>
+</ul>
+
+<h2>Growing it</h2>
+<ul class="q">
+  <li><strong>CPQ.</strong> Swap the single quote reader to CPQ quote and line objects. The policy and the rest stay as they are.</li>
+  <li><strong>More tiers or regions.</strong> Add Custom Metadata records. No code change.</li>
+  <li><strong>A real ERP.</strong> Point the Named Credential at it. Every bad answer already means &ldquo;hold&rdquo;.</li>
+  <li><strong>Bulk.</strong> Callouts come before writes and one customer is called once per transaction, so a batch stays within limits.</li>
+</ul>
+
+<h2>The result</h2>
+<div class="three">
+  <div class="q3"><b>Can it handle incomplete data?</b><span><em>Yes.</em> Every gap has a named outcome and a plain message. None of them changes the quote or approves anything.</span></div>
+  <div class="q3"><b>Does it respect what each user can see?</b><span><em>Yes.</em> It runs as the rep, in user mode, and &ldquo;not found&rdquo; looks the same as &ldquo;not allowed&rdquo;.</span></div>
+  <div class="q3"><b>Can a team trust it with the next step?</b><span><em>Yes.</em> Small discounts apply, bigger ones wait for a named person, and every action leaves a log row.</span></div>
+</div>
+
+<div class="foot">
+  Code: <a href="https://github.com/nishant-deshmukh/quoteguard-agentforce">github.com/nishant-deshmukh/quoteguard-agentforce</a> (public). Built as Salesforce DX metadata, one pull request per stage.
+</div>
+</main>
+
+<script>
+(function () {
+  var S = [
+    { k: '10% for a clean customer', pill: 'AUTO_APPLY', c: '#2e7d32',
+      did: 'Sets the discount on every quote line, records an Auto Applied exception, writes a Success log row.',
+      say: 'Done. I applied a 10% discount to all 1 lines on quote 00000010.' },
+    { k: '18% for a clean customer', pill: 'NEEDS_APPROVAL', c: '#5b3e96',
+      did: 'Creates a pending exception and submits it to the Manager. The quote does not change until they approve.',
+      say: 'A 18% discount needs approval. I sent it to Reviewer. Nothing changes on the quote until they approve.' },
+    { k: '10% with overdue invoices', pill: 'NEEDS_APPROVAL', c: '#5b3e96',
+      did: 'A small discount is escalated to the first approval tier because the customer has overdue invoices.',
+      say: 'A 10% discount needs approval. I sent it to Reviewer. Nothing changes on the quote until they approve.' },
+    { k: 'Customer on credit hold', pill: 'BLOCKED', c: '#b3261e',
+      did: 'Records a Blocked exception with the reason and a log row. The quote is untouched.',
+      say: 'I can’t apply this discount. The customer is on credit hold. Nothing was changed.' },
+    { k: 'ERP is down', pill: 'HELD', c: '#b26a00',
+      did: 'Records a Held exception, sets the quote to Needs Review and gives the Sales Manager a task. No discount is applied.',
+      say: 'I couldn’t check this customer’s credit, so I’ve held the request. The quote is marked Needs Review and the Sales Manager has a task. No discount was applied.' },
+    { k: 'ERP sends broken data', pill: 'HELD', c: '#b26a00',
+      did: 'Broken or half-empty answers count as no answer, so the request is held exactly as when the ERP is down.',
+      say: 'I couldn’t check this customer’s credit, so I’ve held the request. The quote is marked Needs Review and the Sales Manager has a task. No discount was applied.' },
+    { k: 'No percent given', pill: 'MISSING_DATA', c: '#b26a00',
+      did: 'Nothing is written except a log row. The agent asks the rep for the value instead of guessing.',
+      say: 'I need the discount percent before I can do that.' },
+    { k: 'Rep cannot see the quote', pill: 'NO_ACCESS', c: '#b3261e',
+      did: 'The read fails in user mode. The reply is the same as for a quote that does not exist, and nothing changes.',
+      say: 'I can’t find that quote, or you don’t have access to it.' }
+  ];
+  var chips = document.getElementById('chips'), out = document.getElementById('out');
+  function esc(t) { var d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+  function show(i) {
+    var s = S[i];
+    out.innerHTML = '<span class="pill" style="background:' + s.c + '">' + s.pill + '</span>' +
+      '<dl><div><dt>What the system does</dt><dd>' + esc(s.did) + '</dd></div>' +
+      '<div><dt>What the rep hears</dt><dd class="say">“' + esc(s.say) + '”</dd></div></dl>';
+    Array.prototype.forEach.call(chips.children, function (b, j) { b.setAttribute('aria-pressed', j === i ? 'true' : 'false'); });
+  }
+  S.forEach(function (s, i) {
+    var b = document.createElement('button');
+    b.type = 'button'; b.id = 'chip' + i; b.textContent = s.k;
+    b.addEventListener('click', function () { show(i); });
+    chips.appendChild(b);
+  });
+  show(0);
+})();
+</script>
+</body>
+</html>
