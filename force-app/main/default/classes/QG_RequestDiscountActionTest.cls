@@ -65,6 +65,33 @@ private class QG_RequestDiscountActionTest {
     }
 
     @IsTest
+    static void askingTwiceForTheSameDiscountCreatesOnlyOneApproval() {
+
+        Quote quote = getQuote('Clean Quote');
+        Test.setMock(HttpCalloutMock.class, QG_TestDataFactory.okCustomer(0));
+
+        // The first ask already happened, in its own transaction.
+        System.runAs(QG_TestDataFactory.getRep()) {
+            insert new Quote_Exception__c(
+                Quote__c = quote.Id,
+                Requested_Discount__c = 18,
+                Outcome__c = 'Pending Approval'
+            );
+        }
+
+        QG_RequestDiscountAction.Result secondResult = runAsRep(quote.Id, null, 18);
+
+        Assert.areEqual('NEEDS_APPROVAL', secondResult.outcome);
+        Assert.isTrue(secondResult.message.contains('already waiting'));
+        Assert.areEqual(
+            1,
+            [SELECT COUNT() FROM Quote_Exception__c WHERE Quote__c = :quote.Id],
+            'The second ask must not create another exception.'
+        );
+        assertLinesUnchanged(quote.Id);
+    }
+
+    @IsTest
     static void twentyFivePercentGoesToTheDirector() {
 
         Quote quote = getQuote('Clean Quote');

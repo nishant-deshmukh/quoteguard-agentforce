@@ -1,7 +1,14 @@
-<?xml version="1.0" encoding="UTF-8"?>
+﻿<?xml version="1.0" encoding="UTF-8"?>
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <apiVersion>68.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
+    <constants>
+        <name>CONST_Detail_Applied</name>
+        <dataType>String</dataType>
+        <value>
+            <stringValue>Approver approved the discount and it was applied to the quote lines.</stringValue>
+        </value>
+    </constants>
     <constants>
         <name>CONST_Action_Name</name>
         <dataType>String</dataType>
@@ -205,6 +212,12 @@
         <locationX>0</locationX>
         <locationY>0</locationY>
         <inputAssignments>
+            <field>Acting_User__c</field>
+            <value>
+                <elementReference>$Record.LastModifiedById</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
             <field>Action__c</field>
             <value>
                 <elementReference>CONST_Action_Name_Rejected</elementReference>
@@ -247,6 +260,12 @@
             <targetReference>Log_Failure</targetReference>
         </faultConnector>
         <inputAssignments>
+            <field>Acting_User__c</field>
+            <value>
+                <elementReference>$Record.LastModifiedById</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
             <field>Action__c</field>
             <value>
                 <elementReference>CONST_Action_Name</elementReference>
@@ -256,6 +275,12 @@
             <field>Approver__c</field>
             <value>
                 <elementReference>$Record.Approver__c</elementReference>
+            </value>
+        </inputAssignments>
+        <inputAssignments>
+            <field>Detail__c</field>
+            <value>
+                <elementReference>CONST_Detail_Applied</elementReference>
             </value>
         </inputAssignments>
         <inputAssignments>
