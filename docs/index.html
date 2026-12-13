@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="only light">
 <title>An AI agent that knows when to say no</title>
 <meta name="claude:search" content="A short illustrated article about QuoteGuard, a Salesforce Agentforce agent that handles discount requests on quotes. It explains with flow diagrams, a tier scale, a try-it scenario picker and a test table how the agent copes with missing data, respects user access and never approves on a failure. Styled like a Medium post: one reading column, serif body text, colored diagrams.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -11,7 +12,7 @@
 <style>
 /* Layout idea: one 680px reading column like a Medium post; diagrams are stacked HTML steps so they reflow on a phone. */
 :root {
-  --paper: #fafbfc;
+  --paper: #ffffff;
   --ink: #1d232b;
   --muted: #5d6874;
   --line: #d9dfe6;
@@ -24,19 +25,7 @@
   --navy: #1f3864;
   --display: "Instrument Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
   --body: "Source Serif 4", Georgia, "Times New Roman", serif;
-  color-scheme: light;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --paper: #14181d; --ink: #e6eaee; --muted: #9aa5b1; --line: #2c343d; --accent: #4cc3d1; --tint: #1c232a;
-    --good: #5fbf64; --warn: #e0a040; --bad: #f08a82; --plum: #a58be0; --navy: #5f86c7;
-    color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --paper: #14181d; --ink: #e6eaee; --muted: #9aa5b1; --line: #2c343d; --accent: #4cc3d1; --tint: #1c232a;
-  --good: #5fbf64; --warn: #e0a040; --bad: #f08a82; --plum: #a58be0; --navy: #5f86c7;
-  color-scheme: dark;
+  color-scheme: only light;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
