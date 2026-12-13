@@ -358,6 +358,33 @@ public with sharing class QG_RequestDiscountAction {
         Decimal requestedDiscountPercent
     ) {
 
+        // Asking twice for the same discount must not create a second approval.
+        List<Quote_Exception__c> openRequests = [
+            SELECT Id
+            FROM Quote_Exception__c
+            WHERE Quote__c = :quote.Id
+              AND Requested_Discount__c = :requestedDiscountPercent
+              AND Outcome__c = :EXCEPTION_PENDING_APPROVAL
+            WITH USER_MODE
+            LIMIT 1
+        ];
+
+        if (!openRequests.isEmpty()) {
+            requestPlan.result.approverName = requestPlan.approverUser.Name;
+
+            recordResult(
+                requestPlan,
+                RESULT_NEEDS_APPROVAL,
+                LOG_PENDING_HUMAN,
+                'A ' + requestedDiscountPercent + '% discount on quote ' + quote.QuoteNumber
+                    + ' is already waiting for approval from ' + requestPlan.approverUser.Name
+                    + '. I did not send a second request.',
+                'Duplicate request. An open approval for ' + requestedDiscountPercent
+                    + '% already exists.'
+            );
+            return;
+        }
+
         Quote_Exception__c pendingException = buildQuoteException(
             quote,
             requestedDiscountPercent,
