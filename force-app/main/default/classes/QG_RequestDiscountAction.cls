@@ -358,6 +358,33 @@ public with sharing class QG_RequestDiscountAction {
         Decimal requestedDiscountPercent
     ) {
 
+        // Asking twice for the same discount must not create a second approval.
+        List<Quote_Exception__c> openRequests = [
+            SELECT Id
+            FROM Quote_Exception__c
+            WHERE Quote__c = :quote.Id
+              AND Requested_Discount__c = :requestedDiscountPercent
+              AND Outcome__c = :EXCEPTION_PENDING_APPROVAL
+            WITH USER_MODE
+            LIMIT 1
+        ];
+
+        if (!openRequests.isEmpty()) {
+            requestPlan.result.approverName = requestPlan.approverUser.Name;
+
+            recordResult(
+                requestPlan,
+                RESULT_NEEDS_APPROVAL,
+                LOG_PENDING_HUMAN,
+                'A ' + requestedDiscountPercent + '% discount on quote ' + quote.QuoteNumber
+                    + ' is already waiting for approval from ' + requestPlan.approverUser.Name
+                    + '. I did not send a second request.',
+                'Duplicate request. An open approval for ' + requestedDiscountPercent
+                    + '% already exists.'
+            );
+            return;
+        }
+
         Quote_Exception__c pendingException = buildQuoteException(
             quote,
             requestedDiscountPercent,
@@ -599,23 +626,16 @@ public with sharing class QG_RequestDiscountAction {
         return quoteContext;
     }
 
+    /** The policy needs the tiers in Sort_Order__c order, so the query sorts them.
+     *  Custom metadata is public configuration, not user data. A rep without access to the type
+     *  gets "not supported" under USER_MODE, so this one query runs without it. */
     private static List<QG_Discount_Tier__mdt> loadSortedTiers() {
 
-        List<TierSortWrapper> tierWrappers = new List<TierSortWrapper>();
-
-        for (QG_Discount_Tier__mdt discountTier : QG_Discount_Tier__mdt.getAll().values()) {
-            tierWrappers.add(new TierSortWrapper(discountTier));
-        }
-
-        tierWrappers.sort();
-
-        List<QG_Discount_Tier__mdt> sortedTiers = new List<QG_Discount_Tier__mdt>();
-
-        for (TierSortWrapper tierWrapper : tierWrappers) {
-            sortedTiers.add(tierWrapper.discountTier);
-        }
-
-        return sortedTiers;
+        return [
+            SELECT DeveloperName, Max_Discount__c, Requires_Approval__c, Approver_Username__c, Sort_Order__c
+            FROM QG_Discount_Tier__mdt
+            ORDER BY Sort_Order__c ASC
+        ];
     }
 
     private static String findFirstApprovalUsername(List<QG_Discount_Tier__mdt> sortedTiers) {
@@ -653,28 +673,6 @@ public with sharing class QG_RequestDiscountAction {
         }
 
         return userByUsername.get(username);
-    }
-
-    /** Sorts tiers by Sort_Order__c ascending. The policy needs them in that order. */
-    private class TierSortWrapper implements Comparable {
-
-        QG_Discount_Tier__mdt discountTier;
-
-        TierSortWrapper(QG_Discount_Tier__mdt discountTier) {
-            this.discountTier = discountTier;
-        }
-
-        public Integer compareTo(Object otherWrapper) {
-
-            Decimal thisSortOrder = discountTier.Sort_Order__c;
-            Decimal otherSortOrder = ((TierSortWrapper) otherWrapper).discountTier.Sort_Order__c;
-
-            if (thisSortOrder == otherSortOrder) {
-                return 0;
-            }
-
-            return thisSortOrder < otherSortOrder ? -1 : 1;
-        }
     }
 
     public class QG_ActionException extends Exception {}
