@@ -108,7 +108,9 @@ private class QG_RequestDiscountActionTest {
 
         QG_RequestDiscountAction.Result result = runAsRep(quote.Id, null, 25);
 
-        Assert.areEqual('NEEDS_APPROVAL', result.outcome);
+        Assert.areEqual('NEEDS_APPROVAL', result.outcome, result.message + ' | ' + [
+            SELECT Detail__c FROM Agent_Action_Log__c WHERE Outcome__c = 'Failed' LIMIT 1
+        ]);
 
         Quote reloaded = getQuote('Clean Quote');
         Assert.areEqual('Pending', reloaded.Approval_Status__c);
@@ -121,6 +123,70 @@ private class QG_RequestDiscountActionTest {
             reloaded.Approver__c,
             'It does not go to the rep\'s manager.'
         );
+        Assert.areEqual(2, reloaded.Approval_Level__c, 'Level 2 is the Director step.');
+    }
+
+    @IsTest
+    static void everyDirectorGetsTheRequestAndTheFirstResponseDecides() {
+
+        Quote quote = getQuote('Clean Quote');
+        Test.setMock(HttpCalloutMock.class, QG_TestDataFactory.okCustomer(0));
+
+        runAsRep(quote.Id, null, 25);
+
+        Set<Id> directorIds = new Set<Id>();
+        for (GroupMember member : [
+            SELECT UserOrGroupId FROM GroupMember WHERE Group.DeveloperName = 'QG_Directors'
+        ]) {
+            directorIds.add(member.UserOrGroupId);
+        }
+
+        List<ProcessInstanceWorkitem> workitems = [
+            SELECT ActorId FROM ProcessInstanceWorkitem
+            WHERE ProcessInstance.TargetObjectId = :quote.Id AND ProcessInstance.Status = 'Pending'
+        ];
+
+        Assert.areEqual(directorIds.size(), workitems.size(), 'Each Director gets a work item.');
+
+        for (ProcessInstanceWorkitem workitem : workitems) {
+            Assert.isTrue(directorIds.contains(workitem.ActorId), 'Only Directors see a level 2 request.');
+        }
+
+        Assert.areEqual(0, [
+            SELECT COUNT() FROM ProcessInstanceWorkitem
+            WHERE ProcessInstance.TargetObjectId = :quote.Id
+              AND ActorId = :QG_TestDataFactory.getUser(QG_TestDataFactory.MANAGER_USERNAME).Id
+        ], 'The rep\'s manager does not see a Director request.');
+
+        // One Director approves: the request is finished and the other work items are gone.
+        decide(quote.Id, new User(Id = workitems[0].ActorId), 'Approve', 'Fine.');
+
+        Assert.areEqual('Approved', getQuote('Clean Quote').Approval_Status__c);
+        Assert.areEqual(0, [
+            SELECT COUNT() FROM ProcessInstanceWorkitem
+            WHERE ProcessInstance.TargetObjectId = :quote.Id AND ProcessInstance.Status = 'Pending'
+        ], 'The first response closes every other work item.');
+    }
+
+    @IsTest
+    static void managerApprovalAtLevelOneFinishesWithoutTheDirectorStep() {
+
+        Quote quote = getQuote('Clean Quote');
+        Test.setMock(HttpCalloutMock.class, QG_TestDataFactory.okCustomer(0));
+
+        runAsRep(quote.Id, null, 18);
+
+        Assert.areEqual(1, getQuote('Clean Quote').Approval_Level__c);
+        Assert.areEqual(0, [
+            SELECT COUNT() FROM ProcessInstanceWorkitem
+            WHERE ProcessInstance.TargetObjectId = :quote.Id AND ProcessInstance.Status = 'Pending'
+              AND ActorId IN (SELECT UserOrGroupId FROM GroupMember WHERE Group.DeveloperName = 'QG_Directors')
+        ], 'Directors do not see a manager level request.');
+
+        decide(quote.Id, QG_TestDataFactory.getUser(QG_TestDataFactory.MANAGER_USERNAME), 'Approve', 'Fine.');
+
+        Assert.areEqual('Approved', getQuote('Clean Quote').Approval_Status__c,
+            'The manager decision is final at level 1.');
     }
 
     @IsTest
@@ -579,7 +645,9 @@ private class QG_RequestDiscountActionTest {
         System.runAs(approver) {
             ProcessInstanceWorkitem workitem = [
                 SELECT Id FROM ProcessInstanceWorkitem
-                WHERE ProcessInstance.TargetObjectId = :quoteId AND ProcessInstance.Status = 'Pending'
+                WHERE ProcessInstance.TargetObjectId = :quoteId
+                  AND ProcessInstance.Status = 'Pending'
+                  AND ActorId = :approver.Id
                 LIMIT 1
             ];
 
@@ -628,7 +696,7 @@ private class QG_RequestDiscountActionTest {
 
     private static Quote getQuote(String quoteName) {
         return [
-            SELECT Id, QuoteNumber, Status, Discount, Approval_Status__c, Approver__c
+            SELECT Id, QuoteNumber, Status, Discount, Approval_Status__c, Approver__c, Approval_Level__c
             FROM Quote WHERE Name = :quoteName LIMIT 1
         ];
     }

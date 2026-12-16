@@ -122,9 +122,13 @@ public with sharing class QG_RequestDiscountAction {
         Id id;
         String name;
 
+        // Level 2 only: every Director who can decide. The first one is also id/name.
+        List<Id> allIds = new List<Id>();
+
         Approver(Id id, String name) {
             this.id = id;
             this.name = name;
+            this.allIds.add(id);
         }
     }
 
@@ -459,6 +463,36 @@ public with sharing class QG_RequestDiscountAction {
         );
     }
 
+    private static Quote routingFields(Id quoteId, RequestPlan requestPlan) {
+
+        List<Id> approverIds = requestPlan.approverUser.allIds;
+        Boolean isDirectorLevel = requestPlan.policyDecision.approvalLevel > 1;
+
+        return new Quote(
+            Id = quoteId,
+            Approval_Level__c = isDirectorLevel ? 2 : 1,
+            Approver__c = approverIds[0],
+            Director_Approver_2__c = directorSlot(approverIds, 1, isDirectorLevel),
+            Director_Approver_3__c = directorSlot(approverIds, 2, isDirectorLevel),
+            Director_Approver_4__c = directorSlot(approverIds, 3, isDirectorLevel),
+            Director_Approver_5__c = directorSlot(approverIds, 4, isDirectorLevel)
+        );
+    }
+
+    /**
+     * The approval step needs every Director field filled, so a slot with no Director of its
+     * own repeats the first Director. Salesforce treats a repeated user as one approver.
+     * At level 1 the Director step is skipped, so the slots are cleared.
+     */
+    private static Id directorSlot(List<Id> approverIds, Integer index, Boolean isDirectorLevel) {
+
+        if (!isDirectorLevel) {
+            return null;
+        }
+
+        return approverIds.size() > index ? approverIds[index] : approverIds[0];
+    }
+
     private static void submitForApproval(
         RequestPlan requestPlan,
         Quote quote,
@@ -469,10 +503,12 @@ public with sharing class QG_RequestDiscountAction {
         // discount, and the lock that follows keeps it from being changed by hand.
         setLineDiscounts(requestPlan, requestedDiscountPercent);
 
-        // DELIBERATE SYSTEM MODE: reps have read-only access to Approver__c so they cannot
-        // pick their own approver. This single field write records who the request went to.
+        // DELIBERATE SYSTEM MODE: reps have read-only access to the routing fields so they
+        // cannot pick their own approver. This one write records the level and who it went to.
+        // Level 1 goes to Approver__c (the manager). Level 2 goes to every Director listed
+        // in Approver__c and the Director Approver 2 to 5 fields; the first response decides.
         Database.update(
-            new Quote(Id = quote.Id, Approver__c = requestPlan.approverUser.id),
+            routingFields(quote.Id, requestPlan),
             AccessLevel.SYSTEM_MODE
         );
 
@@ -662,7 +698,7 @@ public with sharing class QG_RequestDiscountAction {
         return new Approver(managerRows[0].Manager.Id, managerRows[0].Manager.Name);
     }
 
-    /** The first active member of the Directors group. One Director for now. */
+    /** Up to five active members of the Directors group (the approval step has five slots). */
     private static Approver findDirector() {
 
         List<GroupMember> members = [
@@ -684,10 +720,25 @@ public with sharing class QG_RequestDiscountAction {
             WHERE Id IN :memberIds AND IsActive = true
             WITH USER_MODE
             ORDER BY Name
-            LIMIT 1
+            LIMIT 5
         ];
 
-        return directors.isEmpty() ? null : new Approver(directors[0].Id, directors[0].Name);
+        if (directors.isEmpty()) {
+            return null;
+        }
+
+        Approver firstDirector = new Approver(directors[0].Id, directors[0].Name);
+        List<String> names = new List<String>{ directors[0].Name };
+
+        for (Integer index = 1; index < directors.size(); index++) {
+            firstDirector.allIds.add(directors[index].Id);
+            names.add(directors[index].Name);
+        }
+
+        // The reply names everyone who can decide: "A or B".
+        firstDirector.name = String.join(names, ' or ');
+
+        return firstDirector;
     }
 
     // ------------------------------------------------------------------

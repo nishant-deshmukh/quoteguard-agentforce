@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Director_Approver_4__c</fullName>
+    <deleteConstraint>SetNull</deleteConstraint>
+    <description>Extra Director for a level 2 request. Set by Apex from the QG_Directors group. First response among all Directors decides.</description>
+    <label>Director Approver 4</label>
+    <referenceTo>User</referenceTo>
+    <relationshipLabel>Director Approver 4 Quotes</relationshipLabel>
+    <relationshipName>QuotesToApproveDir4</relationshipName>
+    <required>false</required>
+    <trackTrending>false</trackTrending>
+    <type>Lookup</type>
+</CustomField>

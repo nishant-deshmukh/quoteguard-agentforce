@@ -9,7 +9,7 @@ Handover and demo script for the change that moves approval from `Quote_Exceptio
 | Where approval lives | `Quote_Exception__c` record per request | The Quote: `Approval_Status__c` (None, Pending, Approved, Rejected) and `Approver__c` |
 | Rep edits | Rep could not touch either field | Both read-only for QG Sales Rep. Only Apex and the approval process write them |
 | Discount | Held on the exception until approved | Written to the quote lines before submitting. The Quote `Discount` is calculated from the lines and is never written |
-| Approver | Username on each `QG_Discount_Tier__mdt` record | Level 1 is the rep's manager, level 2 is the first active member of public group `QG_Directors`. `Approver_Username__c` is deleted |
+| Approver | Username on each `QG_Discount_Tier__mdt` record | Level 1 is the rep's manager (`Approver__c`). Level 2 is every active member of public group `QG_Directors` (up to 5), in `Approver__c` and `Director_Approver_2` to `5__c`. First response decides. `Approver_Username__c` is deleted |
 | Policy | `QG_DiscountPolicy` named the approver | It returns the tier and an approval level only |
 | Audit log | Several writers | `QG_ActionLogger` is the only writer of `Agent_Action_Log__c` (system mode) plus an invocable method for flows |
 | Flows | Apply Approved Discount (exception) | `Quote \| Autolaunched \| Get Quote Summary` (adds approval status and approver, fault path logs) and `Quote \| After Update \| Log Approval Decision` (logs only, applies nothing) |
@@ -28,11 +28,11 @@ Handover and demo script for the change that moves approval from `Quote_Exceptio
 
 ## Approval process `QG_Quote_Approval`
 
-Submit sets Pending and locks. Final approval sets Approved and stays locked. Final rejection sets Rejected and unlocks. Recall sets None and unlocks. Approval History is on the Quote layout.
+Two steps, chosen by `Approval_Level__c` (set by Apex): **Manager Sign-off** (level 1, the user in `Approver__c`) and **Director Sign-off** (level 2, five related-user fields, first response wins). A level 1 request skips the Director step and a level 2 request skips the manager step, so Directors never see manager-level requests and the manager never sees Director-level ones. Submit sets Pending and locks. Final approval sets Approved and stays locked. Final rejection sets Rejected and unlocks. Recall sets None and unlocks. Approval History is on the Quote layout. Unused Director slots repeat the first Director, because a related-user approver cannot be empty.
 
 ## Known limits (read before the call)
 
-- **One declarative step, not two.** The spec asked for a manager step then a Director step. Quote cannot use a queue, and a public group cannot be an approver in metadata. So Apex chooses who goes in `Approver__c` (manager or Director) and one step approves. This is a system-mode write of one field (reps are read-only on it), documented in code.
+- **No queue or group as approver.** A queue for Quote cannot be used as approver. Tested in this org: standard Quote is Controlled by Parent, so it is not in the queue object list; with Quote set to Private a queue that supports Quote could be created, but the approval step still refused it ("doesn't exist as a queue") while a control queue worked for `Quote_Exception__c`. The step also has no Public Group option, and queues for Approval Work Item or Approval Submission are refused too. The sharing change was reverted. Directors are therefore five related-user fields filled by Apex from `QG_Directors`, which gives queue-like behaviour (everyone listed gets a work item, first response closes the rest). Only the first 5 members of the group are used. The routing fields are written in system mode (reps are read-only), documented in code.
 - **No discount in the entry criteria.** Overdue customers need approval even at 15% or less, so Apex decides who is submitted.
 - **A high discount saved by hand and never submitted is not caught.** There is no validation rule on purpose.
 - **Rejection comment is optional.** A page layout or validation rule cannot see approval step comments, and a trigger was ruled out.
@@ -55,4 +55,4 @@ Submit sets Pending and locks. Final approval sets Approved and stays locked. Fi
 
 ## Tests
 
-`sf apex run test -o kestrel` on `QG_RequestDiscountActionTest` (24), `QG_DiscountPolicyTest`, `QG_ErpClientTest`, `QG_RequestCustomTermsActionTest`, `QG_RequestUnlockActionTest`, `QG_ActionLoggerTest`: 59 of 59 pass.
+`sf apex run test -o kestrel` on `QG_RequestDiscountActionTest` (26), `QG_DiscountPolicyTest`, `QG_ErpClientTest`, `QG_RequestCustomTermsActionTest`, `QG_RequestUnlockActionTest`, `QG_ActionLoggerTest`: 61 of 61 pass.

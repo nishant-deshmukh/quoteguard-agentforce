@@ -21,6 +21,7 @@ private class QG_RequestUnlockActionTest {
         // The real action sets Approver__c before it submits. The test does the same.
         update new Quote(
             Id = approvedQuote.Id,
+            Approval_Level__c = 1,
             Approver__c = QG_TestDataFactory.getUser(QG_TestDataFactory.MANAGER_USERNAME).Id
         );
 
@@ -75,7 +76,8 @@ private class QG_RequestUnlockActionTest {
         Assert.isTrue(tasks[0].Description.contains('18'), 'The task holds the current discount.');
 
         Agent_Action_Log__c logRow = [
-            SELECT Outcome__c, Next_Owner__c FROM Agent_Action_Log__c WHERE Quote__c = :quote.Id
+            SELECT Outcome__c, Next_Owner__c FROM Agent_Action_Log__c
+            WHERE Quote__c = :quote.Id AND Outcome__c = 'Pending Human'
         ];
         Assert.areEqual('Pending Human', logRow.Outcome__c);
         Assert.areEqual(tasks[0].OwnerId, logRow.Next_Owner__c);

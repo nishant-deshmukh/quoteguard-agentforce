@@ -19,10 +19,59 @@
             </approver>
             <whenMultipleApprovers>FirstResponse</whenMultipleApprovers>
         </assignedApprover>
-        <label>Approver Sign-off</label>
-        <name>Approver_Sign_off</name>
+        <entryCriteria>
+            <criteriaItems>
+                <field>Quote.Approval_Level__c</field>
+                <operation>equals</operation>
+                <value>1</value>
+            </criteriaItems>
+        </entryCriteria>
+        <ifCriteriaNotMet>GotoNextStep</ifCriteriaNotMet>
+        <label>Manager Sign-off</label>
+        <name>Manager_Sign_off</name>
+        <rejectBehavior>
+            <type>RejectRequest</type>
+        </rejectBehavior>
     </approvalStep>
-    <description>Approval of a discount on a quote. The Apex action decides when a request needs approval and submits it. The action sets the Approver field: the rep's manager at the first approval level, the Director above it.</description>
+    <approvalStep>
+        <allowDelegate>false</allowDelegate>
+        <assignedApprover>
+            <approver>
+                <name>Approver__c</name>
+                <type>relatedUserField</type>
+            </approver>
+            <approver>
+                <name>Director_Approver_2__c</name>
+                <type>relatedUserField</type>
+            </approver>
+            <approver>
+                <name>Director_Approver_3__c</name>
+                <type>relatedUserField</type>
+            </approver>
+            <approver>
+                <name>Director_Approver_4__c</name>
+                <type>relatedUserField</type>
+            </approver>
+            <approver>
+                <name>Director_Approver_5__c</name>
+                <type>relatedUserField</type>
+            </approver>
+            <whenMultipleApprovers>FirstResponse</whenMultipleApprovers>
+        </assignedApprover>
+        <entryCriteria>
+            <criteriaItems>
+                <field>Quote.Approval_Level__c</field>
+                <operation>equals</operation>
+                <value>2</value>
+            </criteriaItems>
+        </entryCriteria>
+        <label>Director Sign-off</label>
+        <name>Director_Sign_off</name>
+        <rejectBehavior>
+            <type>RejectRequest</type>
+        </rejectBehavior>
+    </approvalStep>
+    <description>Approval of a discount on a quote. The Apex action decides when a request needs approval and submits it. The action sets Approval Level and the approver fields. Level 1 goes to the rep's manager. Level 2 goes to every active member of the Directors group (up to five); the first response decides, so nobody else needs to act.</description>
     <enableMobileDeviceAccess>false</enableMobileDeviceAccess>
     <entryCriteria>
         <booleanFilter>1 AND 2</booleanFilter>
