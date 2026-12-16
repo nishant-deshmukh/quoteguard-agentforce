@@ -18,7 +18,8 @@ public with sharing class QG_DiscountPolicy {
         public Outcome outcome;
         public String reason;
         public String tierName;
-        public String approverUsername;
+        /** 1 = first approval tier (the rep's manager), 2 = next (the Director). 0 when no approval is needed. */
+        public Integer approvalLevel = 0;
     }
 
     private static final String STATUS_ON_HOLD = 'ON_HOLD';
@@ -77,7 +78,8 @@ public with sharing class QG_DiscountPolicy {
             return result(
                 Outcome.NEEDS_APPROVAL,
                 'This discount needs approval.',
-                tier
+                tier,
+                tiers
             );
         }
 
@@ -96,14 +98,16 @@ public with sharing class QG_DiscountPolicy {
             return result(
                 Outcome.NEEDS_APPROVAL,
                 'The customer has overdue invoices, so approval is required.',
-                approvalTier
+                approvalTier,
+                tiers
             );
         }
 
         return result(
             Outcome.AUTO_APPLY,
             'Within the automatic discount limit.',
-            tier
+            tier,
+            tiers
         );
     }
 
@@ -157,14 +161,41 @@ public with sharing class QG_DiscountPolicy {
     private static Decision result(
         Outcome outcome,
         String reason,
-        QG_Discount_Tier__mdt tier
+        QG_Discount_Tier__mdt tier,
+        List<QG_Discount_Tier__mdt> tiers
     ) {
 
         Decision decision = result(outcome, reason);
 
         decision.tierName = tier.DeveloperName;
-        decision.approverUsername = tier.Approver_Username__c;
+        decision.approvalLevel = approvalLevelOf(tier, tiers);
 
         return decision;
+    }
+
+    /** Counts the approval tiers up to and including this one. 0 if the tier needs no approval. */
+    private static Integer approvalLevelOf(
+        QG_Discount_Tier__mdt tier,
+        List<QG_Discount_Tier__mdt> tiers
+    ) {
+
+        if (!tier.Requires_Approval__c) {
+            return 0;
+        }
+
+        Integer level = 0;
+
+        for (QG_Discount_Tier__mdt candidate : tiers) {
+
+            if (candidate.Requires_Approval__c) {
+                level++;
+            }
+
+            if (candidate.DeveloperName == tier.DeveloperName) {
+                return level;
+            }
+        }
+
+        return level;
     }
 }

@@ -1,23 +1,23 @@
 @IsTest
 private class QG_DiscountPolicyTest {
-    private static final String MANAGER = 'manager@example.test';
-    private static final String DIRECTOR = 'director@example.test';
+    // Approval levels: 1 is the rep's manager, 2 is the Director.
+    private static final Integer MANAGER = 1;
+    private static final Integer DIRECTOR = 2;
 
-    private static QG_Discount_Tier__mdt tier(String name, Decimal max, Boolean approval, Integer order, String approver) {
+    private static QG_Discount_Tier__mdt tier(String name, Decimal max, Boolean approval, Integer order) {
         return new QG_Discount_Tier__mdt(
             DeveloperName = name,
             Max_Discount__c = max,
             Requires_Approval__c = approval,
-            Sort_Order__c = order,
-            Approver_Username__c = approver
+            Sort_Order__c = order
         );
     }
 
     private static List<QG_Discount_Tier__mdt> tiers() {
         return new List<QG_Discount_Tier__mdt>{
-            tier('Auto', 15, false, 1, null),
-            tier('Manager', 20, true, 2, MANAGER),
-            tier('Director', 100, true, 3, DIRECTOR)
+            tier('Auto', 15, false, 1),
+            tier('Manager', 20, true, 2),
+            tier('Director', 100, true, 3)
         };
     }
 
@@ -39,7 +39,7 @@ private class QG_DiscountPolicyTest {
             QG_DiscountPolicy.Decision d = decide(pct);
             Assert.areEqual(QG_DiscountPolicy.Outcome.AUTO_APPLY, d.outcome, pct + '% should auto apply');
             Assert.areEqual('Auto', d.tierName, pct + '% should use the auto tier');
-            Assert.areEqual(null, d.approverUsername, pct + '% needs no approver');
+            Assert.areEqual(0, d.approvalLevel, pct + '% needs no approval');
         }
     }
 
@@ -49,7 +49,7 @@ private class QG_DiscountPolicyTest {
             QG_DiscountPolicy.Decision d = decide(pct);
             Assert.areEqual(QG_DiscountPolicy.Outcome.NEEDS_APPROVAL, d.outcome, pct + '% should need approval');
             Assert.areEqual('Manager', d.tierName, pct + '% should use the manager tier');
-            Assert.areEqual(MANAGER, d.approverUsername, pct + '% should go to the manager');
+            Assert.areEqual(MANAGER, d.approvalLevel, pct + '% should go to the manager');
         }
     }
 
@@ -58,7 +58,7 @@ private class QG_DiscountPolicyTest {
         for (Decimal pct : new List<Decimal>{ 20.01, 100 }) {
             QG_DiscountPolicy.Decision d = decide(pct);
             Assert.areEqual(QG_DiscountPolicy.Outcome.NEEDS_APPROVAL, d.outcome, pct + '% should need approval');
-            Assert.areEqual(DIRECTOR, d.approverUsername, pct + '% should go to the director');
+            Assert.areEqual(DIRECTOR, d.approvalLevel, pct + '% should go to the director');
         }
     }
 
@@ -107,13 +107,13 @@ private class QG_DiscountPolicyTest {
         QG_DiscountPolicy.Decision d = QG_DiscountPolicy.decide(5, credit('OK', 2), tiers());
         Assert.areEqual(QG_DiscountPolicy.Outcome.NEEDS_APPROVAL, d.outcome, '5% with overdue needs approval');
         Assert.areEqual('Manager', d.tierName, 'Escalates to the first approval tier');
-        Assert.areEqual(MANAGER, d.approverUsername, 'Escalates to the manager');
+        Assert.areEqual(MANAGER, d.approvalLevel, 'Escalates to the manager');
     }
 
     @IsTest
     static void overdueInvoicesDoNotLowerADirectorDiscount() {
         QG_DiscountPolicy.Decision d = QG_DiscountPolicy.decide(30, credit('OK', 2), tiers());
-        Assert.areEqual(DIRECTOR, d.approverUsername, '30% still goes to the director');
+        Assert.areEqual(DIRECTOR, d.approvalLevel, '30% still goes to the director');
     }
 
     @IsTest
