@@ -13,7 +13,12 @@ public with sharing class QG_RequestDiscountAction {
 
     // Action name written to the audit log.
     private static final String ACTION_NAME = 'Request Discount';
-    private static final String APPROVAL_PROCESS_NAME = 'QG_Exception_Approval';
+    private static final String APPROVAL_PROCESS_NAME = 'QG_Quote_Approval';
+    private static final String DIRECTOR_GROUP_NAME = 'QG_Directors';
+
+    // Quote.Approval_Status__c values.
+    private static final String APPROVAL_PENDING = 'Pending';
+    private static final String APPROVAL_APPROVED = 'Approved';
 
     // Outcome codes returned to the agent.
     private static final String RESULT_AUTO_APPLY = 'AUTO_APPLY';
@@ -22,6 +27,7 @@ public with sharing class QG_RequestDiscountAction {
     private static final String RESULT_HELD = 'HELD';
     private static final String RESULT_MISSING_DATA = 'MISSING_DATA';
     private static final String RESULT_NO_ACCESS = 'NO_ACCESS';
+    private static final String RESULT_PENDING_EXISTS = 'PENDING_EXISTS';
     private static final String RESULT_FAILED = 'FAILED';
 
     // Agent_Action_Log__c.Outcome__c picklist values.
@@ -31,12 +37,7 @@ public with sharing class QG_RequestDiscountAction {
     private static final String LOG_FAILED = 'Failed';
     private static final String LOG_NO_ACCESS = 'No Access';
     private static final String LOG_MISSING_DATA = 'Missing Data';
-
-    // Quote_Exception__c.Outcome__c picklist values.
-    private static final String EXCEPTION_AUTO_APPLIED = 'Auto Applied';
-    private static final String EXCEPTION_PENDING_APPROVAL = 'Pending Approval';
-    private static final String EXCEPTION_BLOCKED = 'Blocked';
-    private static final String EXCEPTION_HELD = 'Held';
+    private static final String RECALL_ACTION_NAME = 'Recall Approval';
 
     private static final String QUOTE_STATUS_NEEDS_REVIEW = 'Needs Review';
 
@@ -44,6 +45,11 @@ public with sharing class QG_RequestDiscountAction {
         'I can\'t find that quote, or you don\'t have access to it.';
     private static final String FAILED_MESSAGE =
         'Something went wrong and no changes were made.';
+
+    // One ERP answer per customer for the whole transaction. A callout after DML is not allowed,
+    // so a second request in the same transaction must reuse the first answer.
+    private static Map<String, QG_ErpClient.CreditInfo> creditByErpCustomerId =
+        new Map<String, QG_ErpClient.CreditInfo>();
 
     public class Request {
         @InvocableVariable(
@@ -66,12 +72,26 @@ public with sharing class QG_RequestDiscountAction {
             required=true
         )
         public Decimal discountPercent;
+
+        @InvocableVariable(
+            label='Reason'
+            description='Why the rep needs this discount, in the rep\'s own words. It is sent to the approver. Optional.'
+            required=false
+        )
+        public String reason;
+
+        @InvocableVariable(
+            label='Confirm Recall'
+            description='Send true only after the rep said yes to recalling their pending approval request. Never send true on the first ask.'
+            required=false
+        )
+        public Boolean confirmRecall;
     }
 
     public class Result {
         @InvocableVariable(
             label='Outcome'
-            description='One of AUTO_APPLY, NEEDS_APPROVAL, BLOCKED, HELD, MISSING_DATA, NO_ACCESS or FAILED.'
+            description='One of AUTO_APPLY, NEEDS_APPROVAL, PENDING_EXISTS, BLOCKED, HELD, MISSING_DATA, NO_ACCESS or FAILED. PENDING_EXISTS means ask the rep whether to recall the pending request.'
         )
         public String outcome;
 
@@ -97,6 +117,17 @@ public with sharing class QG_RequestDiscountAction {
         public String erpCustomerId;
     }
 
+    /** Who a request goes to: the id for the lookup, the name for the reply. */
+    private class Approver {
+        Id id;
+        String name;
+
+        Approver(Id id, String name) {
+            this.id = id;
+            this.name = name;
+        }
+    }
+
     /** Everything learned about one request before any DML happens. */
     private class RequestPlan {
         Request request;
@@ -104,8 +135,13 @@ public with sharing class QG_RequestDiscountAction {
         QuoteContext quoteContext;
         QG_DiscountPolicy.Decision policyDecision;
         QG_ErpClient.CreditInfo creditInfo;
-        User approverUser;
-        User salesManagerUser;
+        Approver approverUser;
+        Approver managerUser;
+
+        // Set when the rep said yes to recalling a pending request on this quote.
+        Id recallWorkitemId;
+        Decimal previousPercent;
+        String recallDetail;
 
         // True when phase 1 already knows the final answer; phase 2 then only logs it.
         Boolean isFinished = false;
@@ -115,19 +151,17 @@ public with sharing class QG_RequestDiscountAction {
 
     @InvocableMethod(
         label='Request Discount'
-        description='Requests a discount on a quote. Checks the customer credit, then applies the discount, sends it for approval, blocks it or holds it. Always relay the message it returns.'
+        description='Requests a discount on a quote. Checks the quote approval state and the customer credit, then applies the discount, sends it to the rep\'s manager or the Director for approval, blocks it or holds it. Always relay the message it returns.'
     )
     public static List<Result> requestDiscount(List<Request> requests) {
 
         List<QG_Discount_Tier__mdt> sortedTiers = loadSortedTiers();
-        Map<String, QG_ErpClient.CreditInfo> creditByErpCustomerId = new Map<String, QG_ErpClient.CreditInfo>();
-        Map<String, User> userByUsername = new Map<String, User>();
 
         List<RequestPlan> requestPlans = new List<RequestPlan>();
 
         for (Request request : requests) {
             requestPlans.add(
-                buildPlan(request, sortedTiers, creditByErpCustomerId, userByUsername)
+                buildPlan(request, sortedTiers)
             );
         }
 
@@ -152,9 +186,7 @@ public with sharing class QG_RequestDiscountAction {
 
     private static RequestPlan buildPlan(
         Request request,
-        List<QG_Discount_Tier__mdt> sortedTiers,
-        Map<String, QG_ErpClient.CreditInfo> creditByErpCustomerId,
-        Map<String, User> userByUsername
+        List<QG_Discount_Tier__mdt> sortedTiers
     ) {
 
         RequestPlan requestPlan = new RequestPlan();
@@ -197,13 +229,60 @@ public with sharing class QG_RequestDiscountAction {
             );
         }
 
-        // Step 3: the data the decision needs.
+        // Step 3: the approval state comes before anything else.
+        Quote quote = requestPlan.quoteContext.quote;
+
+        if (quote.Approval_Status__c == APPROVAL_APPROVED) {
+            return finishWithoutChanges(
+                requestPlan,
+                RESULT_BLOCKED,
+                LOG_BLOCKED,
+                'Quote ' + quote.QuoteNumber + ' is already approved at ' + quote.Discount
+                    + '%, and an approved discount is locked. Ask Deal Desk to unlock it if it has to change. '
+                    + 'I can raise an unlock request for you.',
+                'Refused: the quote is already approved at ' + quote.Discount + '%. Asked for '
+                    + request.discountPercent + '%.'
+            );
+        }
+
+        if (quote.Approval_Status__c == APPROVAL_PENDING) {
+
+            List<ProcessInstanceWorkitem> pendingWorkitems = findPendingWorkitems(quote.Id);
+
+            if (pendingWorkitems.isEmpty()) {
+                return finishWithoutChanges(
+                    requestPlan,
+                    RESULT_FAILED,
+                    LOG_FAILED,
+                    FAILED_MESSAGE,
+                    'The quote says Pending but no open approval request was found.'
+                );
+            }
+
+            if (request.confirmRecall != true) {
+                return finishWithoutChanges(
+                    requestPlan,
+                    RESULT_PENDING_EXISTS,
+                    LOG_PENDING_HUMAN,
+                    'Quote ' + quote.QuoteNumber + ' already has a ' + quote.Discount
+                        + '% discount waiting for approval. Do you want me to recall it and send the new '
+                        + request.discountPercent + '% request instead? Nothing has changed yet.',
+                    'A ' + quote.Discount + '% request is pending. Asked for ' + request.discountPercent
+                        + '%. Waiting for the rep to confirm the recall.'
+                );
+            }
+
+            requestPlan.recallWorkitemId = pendingWorkitems[0].Id;
+            requestPlan.previousPercent = quote.Discount;
+        }
+
+        // Step 4: the data the decision needs.
         if (requestPlan.quoteContext.lines.isEmpty()) {
             return finishWithoutChanges(
                 requestPlan,
                 RESULT_MISSING_DATA,
                 LOG_MISSING_DATA,
-                'Quote ' + requestPlan.quoteContext.quote.QuoteNumber
+                'Quote ' + quote.QuoteNumber
                     + ' has no line items, so there is nothing to discount.',
                 'The quote has no lines.'
             );
@@ -219,7 +298,7 @@ public with sharing class QG_RequestDiscountAction {
             );
         }
 
-        // Step 4: the callout comes first. One call per customer.
+        // Step 5: the callout comes first. One call per customer.
         String erpCustomerId = requestPlan.quoteContext.erpCustomerId;
 
         if (!creditByErpCustomerId.containsKey(erpCustomerId)) {
@@ -228,7 +307,7 @@ public with sharing class QG_RequestDiscountAction {
 
         requestPlan.creditInfo = creditByErpCustomerId.get(erpCustomerId);
 
-        // Step 5: the policy decides, using the tiers from Custom Metadata.
+        // Step 6: the policy decides, using the tiers from Custom Metadata.
         requestPlan.policyDecision = QG_DiscountPolicy.decide(
             request.discountPercent,
             requestPlan.creditInfo,
@@ -249,28 +328,40 @@ public with sharing class QG_RequestDiscountAction {
 
         if (policyOutcome == QG_DiscountPolicy.Outcome.NEEDS_APPROVAL) {
 
-            requestPlan.approverUser = findActiveUser(
-                requestPlan.policyDecision.approverUsername,
-                userByUsername
-            );
+            // Level 1 is the rep's manager. Any higher level is the Director.
+            if (requestPlan.policyDecision.approvalLevel <= 1) {
 
-            if (requestPlan.approverUser == null) {
-                return finishWithoutChanges(
-                    requestPlan,
-                    RESULT_MISSING_DATA,
-                    LOG_MISSING_DATA,
-                    'This discount needs approval, but no approver is set up for it. Nothing was changed.',
-                    'No active user found for the approver of tier '
-                        + requestPlan.policyDecision.tierName + '.'
-                );
+                requestPlan.approverUser = findManager();
+
+                if (requestPlan.approverUser == null) {
+                    return finishWithoutChanges(
+                        requestPlan,
+                        RESULT_FAILED,
+                        LOG_FAILED,
+                        'I can\'t send this for approval because you have no active manager set in Salesforce. '
+                            + 'Nothing was changed. Ask your admin to set your manager.',
+                        'The rep has no active manager, so the request has nobody to go to.'
+                    );
+                }
+
+            } else {
+
+                requestPlan.approverUser = findDirector();
+
+                if (requestPlan.approverUser == null) {
+                    return finishWithoutChanges(
+                        requestPlan,
+                        RESULT_FAILED,
+                        LOG_FAILED,
+                        'This discount needs the Director, but nobody is set up as Director. Nothing was changed.',
+                        'The ' + DIRECTOR_GROUP_NAME + ' group has no active member.'
+                    );
+                }
             }
         }
 
         if (policyOutcome == QG_DiscountPolicy.Outcome.HELD) {
-            requestPlan.salesManagerUser = findActiveUser(
-                findFirstApprovalUsername(sortedTiers),
-                userByUsername
-            );
+            requestPlan.managerUser = findManager();
         }
 
         return requestPlan;
@@ -289,6 +380,10 @@ public with sharing class QG_RequestDiscountAction {
         Savepoint savepointBeforeChanges = Database.setSavepoint();
 
         try {
+            if (requestPlan.recallWorkitemId != null) {
+                recallPendingRequest(requestPlan, quote, requestedDiscountPercent);
+            }
+
             if (policyDecision.outcome == QG_DiscountPolicy.Outcome.AUTO_APPLY) {
                 applyAutoDiscount(requestPlan, quote, requestedDiscountPercent);
 
@@ -296,10 +391,10 @@ public with sharing class QG_RequestDiscountAction {
                 submitForApproval(requestPlan, quote, requestedDiscountPercent);
 
             } else if (policyDecision.outcome == QG_DiscountPolicy.Outcome.BLOCKED) {
-                recordBlockedRequest(requestPlan, quote, requestedDiscountPercent);
+                recordBlockedRequest(requestPlan, requestedDiscountPercent);
 
             } else {
-                holdForReview(requestPlan, quote, requestedDiscountPercent);
+                holdForReview(requestPlan, quote);
             }
 
         } catch (Exception actionException) {
@@ -307,6 +402,7 @@ public with sharing class QG_RequestDiscountAction {
             Database.rollback(savepointBeforeChanges);
 
             requestPlan.result.approverName = null;
+            requestPlan.recallDetail = null;
 
             recordResult(
                 requestPlan,
@@ -318,35 +414,46 @@ public with sharing class QG_RequestDiscountAction {
         }
     }
 
+    /** The rep said yes: pull the old request back. The process unlocks the quote and resets the status. */
+    private static void recallPendingRequest(
+        RequestPlan requestPlan,
+        Quote quote,
+        Decimal requestedDiscountPercent
+    ) {
+
+        Approval.ProcessWorkitemRequest recallRequest = new Approval.ProcessWorkitemRequest();
+        recallRequest.setWorkitemId(requestPlan.recallWorkitemId);
+        recallRequest.setAction('Removed');
+        recallRequest.setComments('Recalled through the agent. The rep asked for '
+            + requestedDiscountPercent + '% instead.');
+
+        Approval.ProcessResult recallResult = Approval.process(recallRequest);
+
+        if (!recallResult.isSuccess()) {
+            throw new QG_ActionException('The pending approval request could not be recalled.');
+        }
+
+        requestPlan.recallDetail = 'Recalled the pending ' + requestPlan.previousPercent
+            + '% request on quote ' + quote.QuoteNumber + '. New request: '
+            + requestedDiscountPercent + '%. By ' + UserInfo.getName() + ' at '
+            + System.now().formatGmt('yyyy-MM-dd HH:mm:ss') + ' UTC.';
+    }
+
     private static void applyAutoDiscount(
         RequestPlan requestPlan,
         Quote quote,
         Decimal requestedDiscountPercent
     ) {
 
-        for (QuoteLineItem quoteLine : requestPlan.quoteContext.lines) {
-            quoteLine.Discount = requestedDiscountPercent;
-        }
-
-        Database.update(requestPlan.quoteContext.lines, AccessLevel.USER_MODE);
-
-        Quote_Exception__c autoAppliedException = buildQuoteException(
-            quote,
-            requestedDiscountPercent,
-            EXCEPTION_AUTO_APPLIED,
-            requestPlan.policyDecision.reason
-        );
-        autoAppliedException.Applied__c = true;
-
-        Database.insert(autoAppliedException, AccessLevel.USER_MODE);
+        setLineDiscounts(requestPlan, requestedDiscountPercent);
 
         recordResult(
             requestPlan,
             RESULT_AUTO_APPLY,
             LOG_SUCCESS,
-            'Done. I applied a ' + requestedDiscountPercent + '% discount to all '
-                + requestPlan.quoteContext.lines.size() + ' lines on quote '
-                + quote.QuoteNumber + '.',
+            'Done. ' + recallNote(requestPlan) + 'I applied a ' + requestedDiscountPercent
+                + '% discount to all ' + requestPlan.quoteContext.lines.size()
+                + ' lines on quote ' + quote.QuoteNumber + '.',
             'Auto applied ' + requestedDiscountPercent + '%. '
                 + requestPlan.policyDecision.reason
         );
@@ -358,50 +465,26 @@ public with sharing class QG_RequestDiscountAction {
         Decimal requestedDiscountPercent
     ) {
 
-        // Asking twice for the same discount must not create a second approval.
-        List<Quote_Exception__c> openRequests = [
-            SELECT Id
-            FROM Quote_Exception__c
-            WHERE Quote__c = :quote.Id
-              AND Requested_Discount__c = :requestedDiscountPercent
-              AND Outcome__c = :EXCEPTION_PENDING_APPROVAL
-            WITH USER_MODE
-            LIMIT 1
-        ];
+        // The discount goes on the lines first: the approval process reads the quote
+        // discount, and the lock that follows keeps it from being changed by hand.
+        setLineDiscounts(requestPlan, requestedDiscountPercent);
 
-        if (!openRequests.isEmpty()) {
-            requestPlan.result.approverName = requestPlan.approverUser.Name;
-
-            recordResult(
-                requestPlan,
-                RESULT_NEEDS_APPROVAL,
-                LOG_PENDING_HUMAN,
-                'A ' + requestedDiscountPercent + '% discount on quote ' + quote.QuoteNumber
-                    + ' is already waiting for approval from ' + requestPlan.approverUser.Name
-                    + '. I did not send a second request.',
-                'Duplicate request. An open approval for ' + requestedDiscountPercent
-                    + '% already exists.'
-            );
-            return;
-        }
-
-        Quote_Exception__c pendingException = buildQuoteException(
-            quote,
-            requestedDiscountPercent,
-            EXCEPTION_PENDING_APPROVAL,
-            requestPlan.policyDecision.reason
+        // DELIBERATE SYSTEM MODE: reps have read-only access to Approver__c so they cannot
+        // pick their own approver. This single field write records who the request went to.
+        Database.update(
+            new Quote(Id = quote.Id, Approver__c = requestPlan.approverUser.id),
+            AccessLevel.SYSTEM_MODE
         );
-        pendingException.Approver__c = requestPlan.approverUser.Id;
-
-        Database.insert(pendingException, AccessLevel.USER_MODE);
 
         Approval.ProcessSubmitRequest approvalSubmitRequest = new Approval.ProcessSubmitRequest();
-        approvalSubmitRequest.setObjectId(pendingException.Id);
+        approvalSubmitRequest.setObjectId(quote.Id);
         approvalSubmitRequest.setSubmitterId(UserInfo.getUserId());
         approvalSubmitRequest.setProcessDefinitionNameOrId(APPROVAL_PROCESS_NAME);
         approvalSubmitRequest.setComments(
-            'Requested through the agent: ' + requestedDiscountPercent
-                + '% on quote ' + quote.QuoteNumber
+            String.isNotBlank(requestPlan.request.reason)
+                ? requestPlan.request.reason
+                : 'Requested through the agent: ' + requestedDiscountPercent
+                    + '% on quote ' + quote.QuoteNumber
         );
 
         Approval.ProcessResult approvalSubmitResult = Approval.process(approvalSubmitRequest);
@@ -410,73 +493,50 @@ public with sharing class QG_RequestDiscountAction {
             throw new QG_ActionException('The approval request could not be submitted.');
         }
 
-        // The discount is NOT applied here. It waits for the named human.
-        requestPlan.result.approverName = requestPlan.approverUser.Name;
+        requestPlan.result.approverName = requestPlan.approverUser.name;
 
         recordResult(
             requestPlan,
             RESULT_NEEDS_APPROVAL,
             LOG_PENDING_HUMAN,
-            'A ' + requestedDiscountPercent + '% discount needs approval. I sent it to '
-                + requestPlan.approverUser.Name
-                + '. Nothing changes on the quote until they approve.',
-            'Sent for approval. ' + requestPlan.policyDecision.reason
+            recallNote(requestPlan) + 'A ' + requestedDiscountPercent
+                + '% discount needs approval. I sent it to ' + requestPlan.approverUser.name
+                + '. The quote is locked until they decide.',
+            'Sent for approval to ' + requestPlan.approverUser.name + '. '
+                + requestPlan.policyDecision.reason
         );
     }
 
     private static void recordBlockedRequest(
         RequestPlan requestPlan,
-        Quote quote,
         Decimal requestedDiscountPercent
     ) {
-
-        Database.insert(
-            buildQuoteException(
-                quote,
-                requestedDiscountPercent,
-                EXCEPTION_BLOCKED,
-                requestPlan.policyDecision.reason
-            ),
-            AccessLevel.USER_MODE
-        );
 
         recordResult(
             requestPlan,
             RESULT_BLOCKED,
             LOG_BLOCKED,
-            'I can\'t apply this discount. ' + requestPlan.policyDecision.reason
-                + ' Nothing was changed.',
-            'Blocked. ' + requestPlan.policyDecision.reason
+            recallNote(requestPlan) + 'I can\'t apply this discount. '
+                + requestPlan.policyDecision.reason + ' Nothing was changed.',
+            'Blocked. ' + requestPlan.policyDecision.reason + ' Asked for '
+                + requestedDiscountPercent + '%.'
         );
     }
 
     /** The ERP gave no usable answer. A failure never approves: hold the request. */
-    private static void holdForReview(
-        RequestPlan requestPlan,
-        Quote quote,
-        Decimal requestedDiscountPercent
-    ) {
-
-        Quote_Exception__c heldException = buildQuoteException(
-            quote,
-            requestedDiscountPercent,
-            EXCEPTION_HELD,
-            requestPlan.creditInfo.errorMessage
-        );
-
-        Database.insert(heldException, AccessLevel.USER_MODE);
+    private static void holdForReview(RequestPlan requestPlan, Quote quote) {
 
         Database.update(
             new Quote(Id = quote.Id, Status = QUOTE_STATUS_NEEDS_REVIEW),
             AccessLevel.USER_MODE
         );
 
-        Id taskOwnerId = requestPlan.salesManagerUser != null
-            ? requestPlan.salesManagerUser.Id
+        Id taskOwnerId = requestPlan.managerUser != null
+            ? requestPlan.managerUser.id
             : UserInfo.getUserId();
 
         Task followUpTask = new Task(
-            WhatId = heldException.Id,
+            WhatId = quote.Id,
             OwnerId = taskOwnerId,
             Subject = 'Review held discount request on quote ' + quote.QuoteNumber,
             Description = 'The ERP credit check failed: ' + requestPlan.creditInfo.errorMessage,
@@ -489,8 +549,8 @@ public with sharing class QG_RequestDiscountAction {
             requestPlan,
             RESULT_HELD,
             LOG_BLOCKED,
-            'I couldn\'t check this customer\'s credit, so I\'ve held the request. '
-                + 'The quote is marked Needs Review and the Sales Manager has a task. '
+            recallNote(requestPlan) + 'I couldn\'t check this customer\'s credit, so I\'ve held the request. '
+                + 'The quote is marked Needs Review and your manager has a task. '
                 + 'No discount was applied.',
             'Held. ' + requestPlan.creditInfo.errorMessage
         );
@@ -499,6 +559,22 @@ public with sharing class QG_RequestDiscountAction {
     // ------------------------------------------------------------------
     // Small helpers
     // ------------------------------------------------------------------
+
+    private static void setLineDiscounts(RequestPlan requestPlan, Decimal requestedDiscountPercent) {
+
+        for (QuoteLineItem quoteLine : requestPlan.quoteContext.lines) {
+            quoteLine.Discount = requestedDiscountPercent;
+        }
+
+        Database.update(requestPlan.quoteContext.lines, AccessLevel.USER_MODE);
+    }
+
+    private static String recallNote(RequestPlan requestPlan) {
+
+        return requestPlan.recallDetail == null
+            ? ''
+            : 'I recalled your pending ' + requestPlan.previousPercent + '% request. ';
+    }
 
     private static RequestPlan finishWithoutChanges(
         RequestPlan requestPlan,
@@ -532,7 +608,18 @@ public with sharing class QG_RequestDiscountAction {
             : null;
 
         Boolean isWaitingForApproval = requestPlan.result.outcome == RESULT_NEEDS_APPROVAL;
-        Id approverId = isWaitingForApproval ? requestPlan.approverUser.Id : null;
+        Id approverId = isWaitingForApproval ? requestPlan.approverUser.id : null;
+
+        if (requestPlan.recallDetail != null) {
+            QG_ActionLogger.log(
+                RECALL_ACTION_NAME,
+                quoteId,
+                LOG_SUCCESS,
+                requestPlan.recallDetail,
+                null,
+                null
+            );
+        }
 
         // The approver also owns the next step, so both columns get the same user.
         QG_ActionLogger.log(
@@ -545,18 +632,62 @@ public with sharing class QG_RequestDiscountAction {
         );
     }
 
-    private static Quote_Exception__c buildQuoteException(
-        Quote quote,
-        Decimal requestedDiscountPercent,
-        String exceptionOutcome,
-        String reason
-    ) {
-        return new Quote_Exception__c(
-            Quote__c = quote.Id,
-            Requested_Discount__c = requestedDiscountPercent,
-            Outcome__c = exceptionOutcome,
-            Reason__c = reason
-        );
+    private static List<ProcessInstanceWorkitem> findPendingWorkitems(Id quoteId) {
+
+        // Approval records are system objects without user-mode support: they are read here
+        // only to find the rep's own open request on a quote the rep can already see.
+        return [
+            SELECT Id
+            FROM ProcessInstanceWorkitem
+            WHERE ProcessInstance.TargetObjectId = :quoteId
+              AND ProcessInstance.Status = 'Pending'
+            LIMIT 1
+        ];
+    }
+
+    /** The running user's manager, if there is one and they are active. */
+    private static Approver findManager() {
+
+        List<User> managerRows = [
+            SELECT Manager.Id, Manager.Name, Manager.IsActive
+            FROM User
+            WHERE Id = :UserInfo.getUserId()
+            WITH USER_MODE
+        ];
+
+        if (managerRows.isEmpty() || managerRows[0].Manager == null || managerRows[0].Manager.IsActive != true) {
+            return null;
+        }
+
+        return new Approver(managerRows[0].Manager.Id, managerRows[0].Manager.Name);
+    }
+
+    /** The first active member of the Directors group. One Director for now. */
+    private static Approver findDirector() {
+
+        List<GroupMember> members = [
+            SELECT UserOrGroupId
+            FROM GroupMember
+            WHERE Group.DeveloperName = :DIRECTOR_GROUP_NAME
+            WITH USER_MODE
+        ];
+
+        Set<Id> memberIds = new Set<Id>();
+
+        for (GroupMember member : members) {
+            memberIds.add(member.UserOrGroupId);
+        }
+
+        List<User> directors = [
+            SELECT Id, Name
+            FROM User
+            WHERE Id IN :memberIds AND IsActive = true
+            WITH USER_MODE
+            ORDER BY Name
+            LIMIT 1
+        ];
+
+        return directors.isEmpty() ? null : new Approver(directors[0].Id, directors[0].Name);
     }
 
     // ------------------------------------------------------------------
@@ -585,7 +716,7 @@ public with sharing class QG_RequestDiscountAction {
         try {
             if (quoteId != null) {
                 matchingQuotes = [
-                    SELECT Id, QuoteNumber, Name, Status, GrandTotal, Discount,
+                    SELECT Id, QuoteNumber, Name, Status, GrandTotal, Discount, Approval_Status__c,
                            AccountId, Account.Name, Account.ERP_Customer_Id__c
                     FROM Quote
                     WHERE Id = :quoteId
@@ -594,7 +725,7 @@ public with sharing class QG_RequestDiscountAction {
                 ];
             } else {
                 matchingQuotes = [
-                    SELECT Id, QuoteNumber, Name, Status, GrandTotal, Discount,
+                    SELECT Id, QuoteNumber, Name, Status, GrandTotal, Discount, Approval_Status__c,
                            AccountId, Account.Name, Account.ERP_Customer_Id__c
                     FROM Quote
                     WHERE QuoteNumber = :quoteNumber
@@ -632,47 +763,10 @@ public with sharing class QG_RequestDiscountAction {
     private static List<QG_Discount_Tier__mdt> loadSortedTiers() {
 
         return [
-            SELECT DeveloperName, Max_Discount__c, Requires_Approval__c, Approver_Username__c, Sort_Order__c
+            SELECT DeveloperName, Max_Discount__c, Requires_Approval__c, Sort_Order__c
             FROM QG_Discount_Tier__mdt
             ORDER BY Sort_Order__c ASC
         ];
-    }
-
-    private static String findFirstApprovalUsername(List<QG_Discount_Tier__mdt> sortedTiers) {
-
-        for (QG_Discount_Tier__mdt discountTier : sortedTiers) {
-
-            if (discountTier.Requires_Approval__c) {
-                return discountTier.Approver_Username__c;
-            }
-        }
-
-        return null;
-    }
-
-    private static User findActiveUser(String username, Map<String, User> userByUsername) {
-
-        if (String.isBlank(username)) {
-            return null;
-        }
-
-        if (!userByUsername.containsKey(username)) {
-
-            List<User> matchingUsers = [
-                SELECT Id, Name
-                FROM User
-                WHERE Username = :username AND IsActive = true
-                WITH USER_MODE
-                LIMIT 1
-            ];
-
-            userByUsername.put(
-                username,
-                matchingUsers.isEmpty() ? null : matchingUsers[0]
-            );
-        }
-
-        return userByUsername.get(username);
     }
 
     public class QG_ActionException extends Exception {}
