@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
-    <fullName>Prior_Line_Discounts__c</fullName>
-    <description>The discount of each quote line before the open approval request wrote the requested one. Set by Apex on submit; read back to restore the lines when the request is rejected or recalled. System use only, no one has access.</description>
-    <label>Prior Line Discounts</label>
-    <length>32768</length>
-    <type>LongTextArea</type>
-    <visibleLines>3</visibleLines>
-</CustomField>

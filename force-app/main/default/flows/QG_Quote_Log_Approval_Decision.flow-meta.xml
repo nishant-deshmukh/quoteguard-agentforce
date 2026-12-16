@@ -54,9 +54,6 @@
         <locationY>0</locationY>
         <actionName>QG_ActionLogger</actionName>
         <actionType>apex</actionType>
-        <connector>
-            <targetReference>Restore_Discounts</targetReference>
-        </connector>
         <faultConnector>
             <targetReference>Log_Failure</targetReference>
         </faultConnector>
@@ -89,26 +86,6 @@
             <name>approverId</name>
             <value>
                 <elementReference>$Record.Approver__c</elementReference>
-            </value>
-        </inputParameters>
-        <storeOutputAutomatically>true</storeOutputAutomatically>
-    </actionCalls>
-    <actionCalls>
-        <description>After a rejection the lines still hold the discount the rep asked for. Put them back to what they were before the request and clear the approval routing fields.</description>
-        <name>Restore_Discounts</name>
-        <label>Restore Discounts</label>
-        <locationX>0</locationX>
-        <locationY>0</locationY>
-        <actionName>QG_RestoreLineDiscounts</actionName>
-        <actionType>apex</actionType>
-        <faultConnector>
-            <targetReference>Log_Failure</targetReference>
-        </faultConnector>
-        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
-        <inputParameters>
-            <name>quoteIds</name>
-            <value>
-                <elementReference>$Record.Id</elementReference>
             </value>
         </inputParameters>
         <storeOutputAutomatically>true</storeOutputAutomatically>

@@ -437,22 +437,6 @@ public with sharing class QG_RequestDiscountAction {
             throw new QG_ActionException('The pending approval request could not be recalled.');
         }
 
-        // The old request wrote its discount onto the lines. Put the lines back first, so a
-        // new request that ends in a block or a hold leaves the quote as it was before.
-        QG_RestoreLineDiscounts.restore(new List<Id>{ quote.Id });
-
-        // The lines held in memory still show the old request. Read them again, so the
-        // snapshot of a new request records the restored discounts and not the recalled ones.
-        Map<Id, QuoteLineItem> restoredLines = new Map<Id, QuoteLineItem>([
-            SELECT Id, Discount FROM QuoteLineItem WHERE QuoteId = :quote.Id WITH USER_MODE
-        ]);
-
-        for (QuoteLineItem quoteLine : requestPlan.quoteContext.lines) {
-            if (restoredLines.containsKey(quoteLine.Id)) {
-                quoteLine.Discount = restoredLines.get(quoteLine.Id).Discount;
-            }
-        }
-
         requestPlan.recallDetail = 'Recalled the pending ' + requestPlan.previousPercent
             + '% request on quote ' + quote.QuoteNumber + '. New request: '
             + requestedDiscountPercent + '%. By ' + UserInfo.getName() + ' at '
@@ -497,26 +481,13 @@ public with sharing class QG_RequestDiscountAction {
         );
     }
 
-    /** Each line's discount as it is now, so a rejection or recall can put it back. */
-    private static String snapshotLineDiscounts(RequestPlan requestPlan) {
-
-        Map<Id, Decimal> discountByLine = new Map<Id, Decimal>();
-
-        for (QuoteLineItem quoteLine : requestPlan.quoteContext.lines) {
-            discountByLine.put(quoteLine.Id, quoteLine.Discount);
-        }
-
-        return JSON.serialize(discountByLine);
-    }
-
-    private static Quote routingFields(Id quoteId, RequestPlan requestPlan, String lineSnapshot) {
+    private static Quote routingFields(Id quoteId, RequestPlan requestPlan) {
 
         List<Id> approverIds = requestPlan.approverUser.allIds;
         Boolean isDirectorLevel = requestPlan.policyDecision.approvalLevel > 1;
 
         return new Quote(
             Id = quoteId,
-            Prior_Line_Discounts__c = lineSnapshot,
             Approval_Level__c = isDirectorLevel ? 2 : 1,
             Approver__c = approverIds[0],
             Director_Approver_2__c = directorSlot(approverIds, 1, isDirectorLevel),
@@ -548,17 +519,14 @@ public with sharing class QG_RequestDiscountAction {
 
         // The discount goes on the lines first: the approval process reads the quote
         // discount, and the lock that follows keeps it from being changed by hand.
-        String lineSnapshot = snapshotLineDiscounts(requestPlan);
-
         setLineDiscounts(requestPlan, requestedDiscountPercent);
 
         // DELIBERATE SYSTEM MODE: reps have read-only access to the routing fields so they
-        // cannot pick their own approver. This one write records the level and who it went to,
-        // plus the line discounts from before, so a rejection or recall can put them back.
+        // cannot pick their own approver. This one write records the level and who it went to.
         // Level 1 goes to Approver__c (the manager). Level 2 goes to every Director listed
         // in Approver__c and the Director Approver 2 to 5 fields; the first response decides.
         Database.update(
-            routingFields(quote.Id, requestPlan, lineSnapshot),
+            routingFields(quote.Id, requestPlan),
             AccessLevel.SYSTEM_MODE
         );
 
