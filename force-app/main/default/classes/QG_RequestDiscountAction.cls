@@ -451,6 +451,24 @@ public with sharing class QG_RequestDiscountAction {
 
         setLineDiscounts(requestPlan, requestedDiscountPercent);
 
+        // An earlier request (recalled or rejected) may have left a level and approvers behind.
+        // This quote needs no approval now, so the routing fields are cleared.
+        if (quote.Approval_Level__c != null) {
+            // DELIBERATE SYSTEM MODE: reps have read-only access to the routing fields.
+            Database.update(
+                new Quote(
+                    Id = quote.Id,
+                    Approval_Level__c = null,
+                    Approver__c = null,
+                    Director_Approver_2__c = null,
+                    Director_Approver_3__c = null,
+                    Director_Approver_4__c = null,
+                    Director_Approver_5__c = null
+                ),
+                AccessLevel.SYSTEM_MODE
+            );
+        }
+
         recordResult(
             requestPlan,
             RESULT_AUTO_APPLY,
@@ -768,7 +786,7 @@ public with sharing class QG_RequestDiscountAction {
             if (quoteId != null) {
                 matchingQuotes = [
                     SELECT Id, QuoteNumber, Name, Status, GrandTotal, Discount, Approval_Status__c,
-                           AccountId, Account.Name, Account.ERP_Customer_Id__c
+                           Approval_Level__c, AccountId, Account.Name, Account.ERP_Customer_Id__c
                     FROM Quote
                     WHERE Id = :quoteId
                     WITH USER_MODE
@@ -777,7 +795,7 @@ public with sharing class QG_RequestDiscountAction {
             } else {
                 matchingQuotes = [
                     SELECT Id, QuoteNumber, Name, Status, GrandTotal, Discount, Approval_Status__c,
-                           AccountId, Account.Name, Account.ERP_Customer_Id__c
+                           Approval_Level__c, AccountId, Account.Name, Account.ERP_Customer_Id__c
                     FROM Quote
                     WHERE QuoteNumber = :quoteNumber
                     WITH USER_MODE

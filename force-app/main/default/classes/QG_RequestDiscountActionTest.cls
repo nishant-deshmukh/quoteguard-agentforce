@@ -263,6 +263,13 @@ private class QG_RequestDiscountActionTest {
 
         Assert.areEqual('None', getQuote('Clean Quote').Approval_Status__c, 'Recall resets the status.');
 
+        Quote afterRecall = [
+            SELECT Approval_Level__c, Approver__c, Director_Approver_2__c FROM Quote WHERE Id = :quote.Id
+        ];
+        Assert.isNull(afterRecall.Approval_Level__c, 'No approval is open, so no level is left behind.');
+        Assert.isNull(afterRecall.Approver__c, 'No approval is open, so no approver is left behind.');
+        Assert.isNull(afterRecall.Director_Approver_2__c, 'The Director slots are cleared too.');
+
         for (QuoteLineItem line : getLines(quote.Id)) {
             Assert.areEqual(5, line.Discount);
         }
