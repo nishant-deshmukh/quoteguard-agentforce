@@ -386,15 +386,35 @@ private class QG_RequestDiscountActionTest {
 
         QG_RequestDiscountAction.Result again;
 
+        Map<Id, Decimal> discountBefore = new Map<Id, Decimal>();
+        for (QuoteLineItem line : getLines(quote.Id)) {
+            discountBefore.put(line.Id, line.Discount);
+        }
+
         Test.startTest();
         System.runAs(QG_TestDataFactory.getRep()) {
             call(buildRequest(quote.Id, null, 18));
+        }
+
+        for (QuoteLineItem line : getLines(quote.Id)) {
+            Assert.areEqual(18, line.Discount, 'While the request is open the lines show the asked discount.');
         }
 
         decide(quote.Id, QG_TestDataFactory.getUser(QG_TestDataFactory.MANAGER_USERNAME), 'Reject', 'Too high.');
 
         Assert.areEqual('Rejected', getQuote('Clean Quote').Approval_Status__c);
         Assert.isFalse(isLockedForRep(quote.Id), 'A rejection unlocks the quote.');
+
+        for (QuoteLineItem line : getLines(quote.Id)) {
+            Assert.areEqual(discountBefore.get(line.Id), line.Discount, 'A rejection puts the old discount back.');
+        }
+
+        Quote afterReject = [
+            SELECT Approval_Level__c, Approver__c, Prior_Line_Discounts__c FROM Quote WHERE Id = :quote.Id
+        ];
+        Assert.isNull(afterReject.Approval_Level__c, 'No approval is open, so no level is left behind.');
+        Assert.isNull(afterReject.Approver__c, 'No approval is open, so no approver is left behind.');
+        Assert.isNull(afterReject.Prior_Line_Discounts__c, 'The snapshot is used up.');
 
         List<Agent_Action_Log__c> decisionRows = decisionLog(quote.Id);
         Assert.areEqual(1, decisionRows.size(), 'The Log Approval Decision flow writes one row.');
