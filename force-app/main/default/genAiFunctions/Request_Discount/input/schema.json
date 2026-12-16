@@ -1,5 +1,7 @@
 {
-  "required" : [ "discountPercent" ],
+  "required" : [
+    "discountPercent"
+  ],
   "unevaluatedProperties" : false,
   "properties" : {
     "discountPercent" : {
@@ -20,6 +22,20 @@
       "title" : "Quote Number",
       "description" : "The quote number, for example 00000012. Optional if the quote ID is given.",
       "lightning:type" : "lightning__textType",
+      "lightning:isPII" : false,
+      "copilotAction:isUserInput" : true
+    },
+    "reason" : {
+      "title" : "Reason",
+      "description" : "Why the rep needs this discount, in the rep's own words. Sent to the approver as the approval comment. Optional.",
+      "lightning:type" : "lightning__textType",
+      "lightning:isPII" : false,
+      "copilotAction:isUserInput" : true
+    },
+    "confirmRecall" : {
+      "title" : "Confirm Recall",
+      "description" : "Leave empty. Set to true only after the rep has said yes to recalling the request that is already waiting for approval.",
+      "lightning:type" : "lightning__booleanType",
       "lightning:isPII" : false,
       "copilotAction:isUserInput" : true
     }

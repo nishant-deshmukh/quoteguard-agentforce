@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<GenAiFunction xmlns="http://soap.sforce.com/2006/04/metadata">
+    <description>Asks Deal Desk to unlock an approved quote. It only creates a task and an email for Deal Desk. It cannot unlock anything. Use it only after the rep has said yes and given a reason.</description>
+    <invocationTarget>QG_RequestUnlockAction</invocationTarget>
+    <invocationTargetType>apex</invocationTargetType>
+    <isConfirmationRequired>false</isConfirmationRequired>
+    <isIncludeInProgressIndicator>true</isIncludeInProgressIndicator>
+    <masterLabel>Request Unlock</masterLabel>
+    <progressIndicatorMessage>Asking Deal Desk...</progressIndicatorMessage>
+</GenAiFunction>
