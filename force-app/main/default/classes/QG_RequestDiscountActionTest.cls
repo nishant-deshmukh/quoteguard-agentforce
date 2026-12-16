@@ -123,34 +123,23 @@ private class QG_RequestDiscountActionTest {
             reloaded.Approver__c,
             'It does not go to the rep\'s manager.'
         );
-        Assert.areEqual(2, reloaded.Approval_Level__c, 'Level 2 is the Director step.');
     }
 
     @IsTest
-    static void everyDirectorGetsTheRequestAndTheFirstResponseDecides() {
+    static void theDirectorGetsTheRequestAndTheirAnswerDecides() {
 
         Quote quote = getQuote('Clean Quote');
         Test.setMock(HttpCalloutMock.class, QG_TestDataFactory.okCustomer(0));
 
         runAsRep(quote.Id, null, 25);
 
-        Set<Id> directorIds = new Set<Id>();
-        for (GroupMember member : [
-            SELECT UserOrGroupId FROM GroupMember WHERE Group.DeveloperName = 'QG_Directors'
-        ]) {
-            directorIds.add(member.UserOrGroupId);
-        }
-
         List<ProcessInstanceWorkitem> workitems = [
             SELECT ActorId FROM ProcessInstanceWorkitem
             WHERE ProcessInstance.TargetObjectId = :quote.Id AND ProcessInstance.Status = 'Pending'
         ];
 
-        Assert.areEqual(directorIds.size(), workitems.size(), 'Each Director gets a work item.');
-
-        for (ProcessInstanceWorkitem workitem : workitems) {
-            Assert.isTrue(directorIds.contains(workitem.ActorId), 'Only Directors see a level 2 request.');
-        }
+        Assert.areEqual(1, workitems.size(), 'The Director gets one work item.');
+        Assert.areEqual(getQuote('Clean Quote').Approver__c, workitems[0].ActorId, 'It goes to the Director.');
 
         Assert.areEqual(0, [
             SELECT COUNT() FROM ProcessInstanceWorkitem
@@ -158,14 +147,14 @@ private class QG_RequestDiscountActionTest {
               AND ActorId = :QG_TestDataFactory.getUser(QG_TestDataFactory.MANAGER_USERNAME).Id
         ], 'The rep\'s manager does not see a Director request.');
 
-        // One Director approves: the request is finished and the other work items are gone.
+        // The Director approves: the request is finished.
         decide(quote.Id, new User(Id = workitems[0].ActorId), 'Approve', 'Fine.');
 
         Assert.areEqual('Approved', getQuote('Clean Quote').Approval_Status__c);
         Assert.areEqual(0, [
             SELECT COUNT() FROM ProcessInstanceWorkitem
             WHERE ProcessInstance.TargetObjectId = :quote.Id AND ProcessInstance.Status = 'Pending'
-        ], 'The first response closes every other work item.');
+        ], 'No work item is left open.');
     }
 
     @IsTest
@@ -176,7 +165,6 @@ private class QG_RequestDiscountActionTest {
 
         runAsRep(quote.Id, null, 18);
 
-        Assert.areEqual(1, getQuote('Clean Quote').Approval_Level__c);
         Assert.areEqual(0, [
             SELECT COUNT() FROM ProcessInstanceWorkitem
             WHERE ProcessInstance.TargetObjectId = :quote.Id AND ProcessInstance.Status = 'Pending'
@@ -264,11 +252,9 @@ private class QG_RequestDiscountActionTest {
         Assert.areEqual('None', getQuote('Clean Quote').Approval_Status__c, 'Recall resets the status.');
 
         Quote afterRecall = [
-            SELECT Approval_Level__c, Approver__c, Director_Approver_2__c FROM Quote WHERE Id = :quote.Id
+            SELECT Approver__c FROM Quote WHERE Id = :quote.Id
         ];
-        Assert.isNull(afterRecall.Approval_Level__c, 'No approval is open, so no level is left behind.');
         Assert.isNull(afterRecall.Approver__c, 'No approval is open, so no approver is left behind.');
-        Assert.isNull(afterRecall.Director_Approver_2__c, 'The Director slots are cleared too.');
 
         for (QuoteLineItem line : getLines(quote.Id)) {
             Assert.areEqual(5, line.Discount);
@@ -703,7 +689,7 @@ private class QG_RequestDiscountActionTest {
 
     private static Quote getQuote(String quoteName) {
         return [
-            SELECT Id, QuoteNumber, Status, Discount, Approval_Status__c, Approver__c, Approval_Level__c
+            SELECT Id, QuoteNumber, Status, Discount, Approval_Status__c, Approver__c
             FROM Quote WHERE Name = :quoteName LIMIT 1
         ];
     }

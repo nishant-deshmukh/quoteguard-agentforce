@@ -13,7 +13,7 @@ public with sharing class QG_RequestDiscountAction {
 
     // Action name written to the audit log.
     private static final String ACTION_NAME = 'Request Discount';
-    private static final String APPROVAL_PROCESS_NAME = 'QG_Quote_Approval';
+    private static final String APPROVAL_PROCESS_NAME = 'QG_Quote_Sign_Off';
     private static final String DIRECTOR_GROUP_NAME = 'QG_Directors';
 
     // Quote.Approval_Status__c values.
@@ -122,13 +122,9 @@ public with sharing class QG_RequestDiscountAction {
         Id id;
         String name;
 
-        // Level 2 only: every Director who can decide. The first one is also id/name.
-        List<Id> allIds = new List<Id>();
-
         Approver(Id id, String name) {
             this.id = id;
             this.name = name;
-            this.allIds.add(id);
         }
     }
 
@@ -451,20 +447,12 @@ public with sharing class QG_RequestDiscountAction {
 
         setLineDiscounts(requestPlan, requestedDiscountPercent);
 
-        // An earlier request (recalled or rejected) may have left a level and approvers behind.
-        // This quote needs no approval now, so the routing fields are cleared.
-        if (quote.Approval_Level__c != null) {
-            // DELIBERATE SYSTEM MODE: reps have read-only access to the routing fields.
+        // An earlier request (recalled or rejected) may have left an approver behind.
+        // This quote needs no approval now, so the approver is cleared.
+        if (quote.Approver__c != null) {
+            // DELIBERATE SYSTEM MODE: reps have read-only access to the approver field.
             Database.update(
-                new Quote(
-                    Id = quote.Id,
-                    Approval_Level__c = null,
-                    Approver__c = null,
-                    Director_Approver_2__c = null,
-                    Director_Approver_3__c = null,
-                    Director_Approver_4__c = null,
-                    Director_Approver_5__c = null
-                ),
+                new Quote(Id = quote.Id, Approver__c = null),
                 AccessLevel.SYSTEM_MODE
             );
         }
@@ -481,36 +469,6 @@ public with sharing class QG_RequestDiscountAction {
         );
     }
 
-    private static Quote routingFields(Id quoteId, RequestPlan requestPlan) {
-
-        List<Id> approverIds = requestPlan.approverUser.allIds;
-        Boolean isDirectorLevel = requestPlan.policyDecision.approvalLevel > 1;
-
-        return new Quote(
-            Id = quoteId,
-            Approval_Level__c = isDirectorLevel ? 2 : 1,
-            Approver__c = approverIds[0],
-            Director_Approver_2__c = directorSlot(approverIds, 1, isDirectorLevel),
-            Director_Approver_3__c = directorSlot(approverIds, 2, isDirectorLevel),
-            Director_Approver_4__c = directorSlot(approverIds, 3, isDirectorLevel),
-            Director_Approver_5__c = directorSlot(approverIds, 4, isDirectorLevel)
-        );
-    }
-
-    /**
-     * The approval step needs every Director field filled, so a slot with no Director of its
-     * own repeats the first Director. Salesforce treats a repeated user as one approver.
-     * At level 1 the Director step is skipped, so the slots are cleared.
-     */
-    private static Id directorSlot(List<Id> approverIds, Integer index, Boolean isDirectorLevel) {
-
-        if (!isDirectorLevel) {
-            return null;
-        }
-
-        return approverIds.size() > index ? approverIds[index] : approverIds[0];
-    }
-
     private static void submitForApproval(
         RequestPlan requestPlan,
         Quote quote,
@@ -521,12 +479,11 @@ public with sharing class QG_RequestDiscountAction {
         // discount, and the lock that follows keeps it from being changed by hand.
         setLineDiscounts(requestPlan, requestedDiscountPercent);
 
-        // DELIBERATE SYSTEM MODE: reps have read-only access to the routing fields so they
-        // cannot pick their own approver. This one write records the level and who it went to.
-        // Level 1 goes to Approver__c (the manager). Level 2 goes to every Director listed
-        // in Approver__c and the Director Approver 2 to 5 fields; the first response decides.
+        // DELIBERATE SYSTEM MODE: reps have read-only access to the approver field so they
+        // cannot pick their own approver. The approval step sends the request to Approver__c:
+        // the rep's manager, or the Director for a bigger discount.
         Database.update(
-            routingFields(quote.Id, requestPlan),
+            new Quote(Id = quote.Id, Approver__c = requestPlan.approverUser.id),
             AccessLevel.SYSTEM_MODE
         );
 
@@ -716,7 +673,7 @@ public with sharing class QG_RequestDiscountAction {
         return new Approver(managerRows[0].Manager.Id, managerRows[0].Manager.Name);
     }
 
-    /** Up to five active members of the Directors group (the approval step has five slots). */
+    /** The Director: the first active member of the Directors group, by name. */
     private static Approver findDirector() {
 
         List<GroupMember> members = [
@@ -738,25 +695,10 @@ public with sharing class QG_RequestDiscountAction {
             WHERE Id IN :memberIds AND IsActive = true
             WITH USER_MODE
             ORDER BY Name
-            LIMIT 5
+            LIMIT 1
         ];
 
-        if (directors.isEmpty()) {
-            return null;
-        }
-
-        Approver firstDirector = new Approver(directors[0].Id, directors[0].Name);
-        List<String> names = new List<String>{ directors[0].Name };
-
-        for (Integer index = 1; index < directors.size(); index++) {
-            firstDirector.allIds.add(directors[index].Id);
-            names.add(directors[index].Name);
-        }
-
-        // The reply names everyone who can decide: "A or B".
-        firstDirector.name = String.join(names, ' or ');
-
-        return firstDirector;
+        return directors.isEmpty() ? null : new Approver(directors[0].Id, directors[0].Name);
     }
 
     // ------------------------------------------------------------------
@@ -786,7 +728,7 @@ public with sharing class QG_RequestDiscountAction {
             if (quoteId != null) {
                 matchingQuotes = [
                     SELECT Id, QuoteNumber, Name, Status, GrandTotal, Discount, Approval_Status__c,
-                           Approval_Level__c, AccountId, Account.Name, Account.ERP_Customer_Id__c
+                           Approver__c, AccountId, Account.Name, Account.ERP_Customer_Id__c
                     FROM Quote
                     WHERE Id = :quoteId
                     WITH USER_MODE
@@ -795,7 +737,7 @@ public with sharing class QG_RequestDiscountAction {
             } else {
                 matchingQuotes = [
                     SELECT Id, QuoteNumber, Name, Status, GrandTotal, Discount, Approval_Status__c,
-                           Approval_Level__c, AccountId, Account.Name, Account.ERP_Customer_Id__c
+                           Approver__c, AccountId, Account.Name, Account.ERP_Customer_Id__c
                     FROM Quote
                     WHERE QuoteNumber = :quoteNumber
                     WITH USER_MODE

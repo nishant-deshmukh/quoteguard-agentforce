@@ -19,11 +19,13 @@ private class QG_RequestUnlockActionTest {
         Quote approvedQuote = [SELECT Id FROM Quote WHERE Name = 'Approved Quote' LIMIT 1];
 
         // The real action sets Approver__c before it submits. The test does the same.
-        update new Quote(
-            Id = approvedQuote.Id,
-            Approval_Level__c = 1,
-            Approver__c = QG_TestDataFactory.getUser(QG_TestDataFactory.MANAGER_USERNAME).Id
-        );
+        // runAs keeps this Quote update apart from the user setup (mixed DML).
+        System.runAs(new User(Id = UserInfo.getUserId())) {
+            update new Quote(
+                Id = approvedQuote.Id,
+                Approver__c = QG_TestDataFactory.getUser(QG_TestDataFactory.MANAGER_USERNAME).Id
+            );
+        }
 
         System.runAs(QG_TestDataFactory.getRep()) {
             QuoteLineItem line = [SELECT Id FROM QuoteLineItem WHERE QuoteId = :approvedQuote.Id LIMIT 1];
@@ -33,7 +35,7 @@ private class QG_RequestUnlockActionTest {
             Approval.ProcessSubmitRequest submitRequest = new Approval.ProcessSubmitRequest();
             submitRequest.setObjectId(approvedQuote.Id);
             submitRequest.setSubmitterId(UserInfo.getUserId());
-            submitRequest.setProcessDefinitionNameOrId('QG_Quote_Approval');
+            submitRequest.setProcessDefinitionNameOrId('QG_Quote_Sign_Off');
             Approval.process(submitRequest);
         }
 
