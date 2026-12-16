@@ -3,10 +3,6 @@
     <label>Tier 3 Director</label>
     <protected>false</protected>
     <values>
-        <field>Approver_Username__c</field>
-        <value xsi:type="xsd:string">priyaagent.kestrel.dev@gmail.com</value>
-    </values>
-    <values>
         <field>Max_Discount__c</field>
         <value xsi:type="xsd:double">100.0</value>
     </values>
