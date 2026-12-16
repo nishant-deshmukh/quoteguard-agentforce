@@ -50,10 +50,10 @@ private class QG_RequestDiscountActionTest {
         User manager = QG_TestDataFactory.getUser(QG_TestDataFactory.MANAGER_USERNAME);
 
         Assert.areEqual('NEEDS_APPROVAL', result.outcome);
-        Assert.areEqual(manager.Name, result.approverName, 'The rep\'s own manager approves.');
+        Assert.areEqual(manager.Name + ' (manager)', result.approverName, 'The rep\'s own manager approves.');
         Assert.isTrue(result.message.contains(result.approverName));
         Assert.areEqual('Pending', reloaded.Approval_Status__c, 'The approval process sets Pending.');
-        Assert.areEqual(manager.Id, reloaded.Approver__c);
+        Assert.areEqual(1, reloaded.Approval_Level__c, 'Apex writes the level; the process picks the approver.');
         Assert.areEqual(1, [SELECT COUNT() FROM ProcessInstance WHERE TargetObjectId = :quote.Id]);
 
         for (QuoteLineItem line : getLines(quote.Id)) {
@@ -90,65 +90,50 @@ private class QG_RequestDiscountActionTest {
         Test.stopTest();
 
         Assert.areEqual(
-            QG_TestDataFactory.getUser(QG_TestDataFactory.MANAGER_USERNAME).Name,
+            QG_TestDataFactory.getUser(QG_TestDataFactory.MANAGER_USERNAME).Name + ' (manager)',
             resultA.approverName
         );
         Assert.areEqual(
-            QG_TestDataFactory.getUser(QG_TestDataFactory.MANAGER_B_USERNAME).Name,
+            QG_TestDataFactory.getUser(QG_TestDataFactory.MANAGER_B_USERNAME).Name + ' (manager)',
             resultB.approverName
         );
         Assert.areNotEqual(resultA.approverName, resultB.approverName);
     }
 
     @IsTest
-    static void twentyFivePercentGoesToTheDirector() {
+    static void twentyFivePercentStartsWithTheManagerThenMovesOnToTheDirector() {
 
         Quote quote = getQuote('Clean Quote');
         Test.setMock(HttpCalloutMock.class, QG_TestDataFactory.okCustomer(0));
+        User manager = QG_TestDataFactory.getUser(QG_TestDataFactory.MANAGER_USERNAME);
 
         QG_RequestDiscountAction.Result result = runAsRep(quote.Id, null, 25);
 
-        Assert.areEqual('NEEDS_APPROVAL', result.outcome, result.message + ' | ' + [
-            SELECT Detail__c FROM Agent_Action_Log__c WHERE Outcome__c = 'Failed' LIMIT 1
-        ]);
-
-        Quote reloaded = getQuote('Clean Quote');
-        Assert.areEqual('Pending', reloaded.Approval_Status__c);
-        Assert.areEqual(1, [
-            SELECT COUNT() FROM GroupMember
-            WHERE Group.DeveloperName = 'QG_Directors' AND UserOrGroupId = :reloaded.Approver__c
-        ], 'The approver is a member of the Directors group.');
-        Assert.areNotEqual(
-            QG_TestDataFactory.getUser(QG_TestDataFactory.MANAGER_USERNAME).Id,
-            reloaded.Approver__c,
-            'It does not go to the rep\'s manager.'
-        );
-    }
-
-    @IsTest
-    static void theDirectorGetsTheRequestAndTheirAnswerDecides() {
-
-        Quote quote = getQuote('Clean Quote');
-        Test.setMock(HttpCalloutMock.class, QG_TestDataFactory.okCustomer(0));
-
-        runAsRep(quote.Id, null, 25);
+        Assert.areEqual('NEEDS_APPROVAL', result.outcome, result.message);
+        Assert.areEqual(2, getQuote('Clean Quote').Approval_Level__c, 'The 25% tier is level 2.');
+        Assert.isTrue(result.message.contains('approval chain'), 'The reply says the request moves on.');
 
         List<ProcessInstanceWorkitem> workitems = [
             SELECT ActorId FROM ProcessInstanceWorkitem
             WHERE ProcessInstance.TargetObjectId = :quote.Id AND ProcessInstance.Status = 'Pending'
         ];
+        Assert.areEqual(1, workitems.size(), 'Only the first step is open.');
+        Assert.areEqual(manager.Id, workitems[0].ActorId, 'Step 1 is the rep\'s manager.');
 
-        Assert.areEqual(1, workitems.size(), 'The Director gets one work item.');
-        Assert.areEqual(getQuote('Clean Quote').Approver__c, workitems[0].ActorId, 'It goes to the Director.');
+        // The manager approves: the request is not finished, the Director step opens.
+        decide(quote.Id, manager, 'Approve', 'Fine.');
 
-        Assert.areEqual(0, [
-            SELECT COUNT() FROM ProcessInstanceWorkitem
-            WHERE ProcessInstance.TargetObjectId = :quote.Id
-              AND ActorId = :QG_TestDataFactory.getUser(QG_TestDataFactory.MANAGER_USERNAME).Id
-        ], 'The rep\'s manager does not see a Director request.');
+        Assert.areEqual('Pending', getQuote('Clean Quote').Approval_Status__c, 'Still waiting for the Director.');
+
+        List<ProcessInstanceWorkitem> directorItems = [
+            SELECT ActorId FROM ProcessInstanceWorkitem
+            WHERE ProcessInstance.TargetObjectId = :quote.Id AND ProcessInstance.Status = 'Pending'
+        ];
+        Assert.areEqual(1, directorItems.size(), 'The Director step has one work item.');
+        Assert.areNotEqual(manager.Id, directorItems[0].ActorId, 'Step 2 is not the manager.');
 
         // The Director approves: the request is finished.
-        decide(quote.Id, new User(Id = workitems[0].ActorId), 'Approve', 'Fine.');
+        decide(quote.Id, new User(Id = directorItems[0].ActorId), 'Approve', 'Fine.');
 
         Assert.areEqual('Approved', getQuote('Clean Quote').Approval_Status__c);
         Assert.areEqual(0, [
@@ -158,25 +143,22 @@ private class QG_RequestDiscountActionTest {
     }
 
     @IsTest
-    static void managerApprovalAtLevelOneFinishesWithoutTheDirectorStep() {
+    static void managerApprovalAtLevelOneIsFinal() {
 
         Quote quote = getQuote('Clean Quote');
         Test.setMock(HttpCalloutMock.class, QG_TestDataFactory.okCustomer(0));
 
         runAsRep(quote.Id, null, 18);
 
-        Assert.areEqual(0, [
-            SELECT COUNT() FROM ProcessInstanceWorkitem
-            WHERE ProcessInstance.TargetObjectId = :quote.Id AND ProcessInstance.Status = 'Pending'
-              AND ActorId IN (SELECT UserOrGroupId FROM GroupMember WHERE Group.DeveloperName = 'QG_Directors')
-        ], 'Directors do not see a manager level request.');
-
         decide(quote.Id, QG_TestDataFactory.getUser(QG_TestDataFactory.MANAGER_USERNAME), 'Approve', 'Fine.');
 
         Assert.areEqual('Approved', getQuote('Clean Quote').Approval_Status__c,
             'The manager decision is final at level 1.');
+        Assert.areEqual(0, [
+            SELECT COUNT() FROM ProcessInstanceWorkitem
+            WHERE ProcessInstance.TargetObjectId = :quote.Id AND ProcessInstance.Status = 'Pending'
+        ], 'The Director step never opens at level 1.');
     }
-
     @IsTest
     static void smallDiscountWithOverdueInvoicesNeedsApproval() {
 
@@ -252,9 +234,9 @@ private class QG_RequestDiscountActionTest {
         Assert.areEqual('None', getQuote('Clean Quote').Approval_Status__c, 'Recall resets the status.');
 
         Quote afterRecall = [
-            SELECT Approver__c FROM Quote WHERE Id = :quote.Id
+            SELECT Approval_Level__c FROM Quote WHERE Id = :quote.Id
         ];
-        Assert.isNull(afterRecall.Approver__c, 'No approval is open, so no approver is left behind.');
+        Assert.isNull(afterRecall.Approval_Level__c, 'No approval is open, so no level is left behind.');
 
         for (QuoteLineItem line : getLines(quote.Id)) {
             Assert.areEqual(5, line.Discount);
@@ -689,7 +671,7 @@ private class QG_RequestDiscountActionTest {
 
     private static Quote getQuote(String quoteName) {
         return [
-            SELECT Id, QuoteNumber, Status, Discount, Approval_Status__c, Approver__c
+            SELECT Id, QuoteNumber, Status, Discount, Approval_Status__c, Approval_Level__c
             FROM Quote WHERE Name = :quoteName LIMIT 1
         ];
     }

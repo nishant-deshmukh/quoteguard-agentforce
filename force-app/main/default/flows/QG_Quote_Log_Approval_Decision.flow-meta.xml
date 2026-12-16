@@ -41,7 +41,7 @@
         <inputParameters>
             <name>approverId</name>
             <value>
-                <elementReference>$Record.Approver__c</elementReference>
+                <elementReference>stepRecord.ActorId</elementReference>
             </value>
         </inputParameters>
         <storeOutputAutomatically>true</storeOutputAutomatically>
@@ -85,7 +85,7 @@
         <inputParameters>
             <name>approverId</name>
             <value>
-                <elementReference>$Record.Approver__c</elementReference>
+                <elementReference>stepRecord.ActorId</elementReference>
             </value>
         </inputParameters>
         <storeOutputAutomatically>true</storeOutputAutomatically>
@@ -123,12 +123,6 @@
                 <elementReference>$Flow.FaultMessage</elementReference>
             </value>
         </inputParameters>
-        <inputParameters>
-            <name>approverId</name>
-            <value>
-                <elementReference>$Record.Approver__c</elementReference>
-            </value>
-        </inputParameters>
         <storeOutputAutomatically>true</storeOutputAutomatically>
     </actionCalls>
     <constants>
@@ -155,7 +149,7 @@
                 </rightValue>
             </conditions>
             <connector>
-                <targetReference>Log_Approved</targetReference>
+                <targetReference>Get_Approved_Instance</targetReference>
             </connector>
             <label>Approved</label>
         </rules>
@@ -202,6 +196,68 @@
         </value>
     </processMetadataValues>
     <processType>AutoLaunchedFlow</processType>
+    <recordLookups>
+        <name>Get_Approved_Instance</name>
+        <label>Get Approved Instance</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Get_Approved_Step</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Log_Approved</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>TargetObjectId</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>$Record.Id</elementReference>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>ProcessInstance</object>
+        <outputReference>instanceRecord</outputReference>
+        <queriedFields>Id</queriedFields>
+        <sortField>CreatedDate</sortField>
+        <sortOrder>Desc</sortOrder>
+    </recordLookups>
+    <recordLookups>
+        <name>Get_Approved_Step</name>
+        <label>Get Approved Step</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
+        <connector>
+            <targetReference>Log_Approved</targetReference>
+        </connector>
+        <faultConnector>
+            <targetReference>Log_Approved</targetReference>
+        </faultConnector>
+        <filterLogic>and</filterLogic>
+        <filters>
+            <field>ProcessInstanceId</field>
+            <operator>EqualTo</operator>
+            <value>
+                <elementReference>instanceRecord.Id</elementReference>
+            </value>
+        </filters>
+        <filters>
+            <field>StepStatus</field>
+            <operator>EqualTo</operator>
+            <value>
+                <stringValue>Approved</stringValue>
+            </value>
+        </filters>
+        <getFirstRecordOnly>true</getFirstRecordOnly>
+        <object>ProcessInstanceStep</object>
+        <outputReference>stepRecord</outputReference>
+        <queriedFields>Id</queriedFields>
+        <queriedFields>ActorId</queriedFields>
+        <sortField>CreatedDate</sortField>
+        <sortOrder>Desc</sortOrder>
+    </recordLookups>
     <recordLookups>
         <name>Get_Process_Instance</name>
         <label>Get Process Instance</label>
@@ -261,6 +317,7 @@
         <outputReference>stepRecord</outputReference>
         <queriedFields>Id</queriedFields>
         <queriedFields>Comments</queriedFields>
+        <queriedFields>ActorId</queriedFields>
         <sortField>CreatedDate</sortField>
         <sortOrder>Desc</sortOrder>
     </recordLookups>

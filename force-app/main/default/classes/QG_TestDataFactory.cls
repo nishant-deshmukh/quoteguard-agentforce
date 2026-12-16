@@ -11,7 +11,6 @@ public class QG_TestDataFactory {
     public static final String MANAGER_USERNAME = 'qg.manager@quoteguard-test.example.com';
     public static final String MANAGER_B_USERNAME = 'qg.managerb@quoteguard-test.example.com';
     public static final String NO_MANAGER_REP_USERNAME = 'qg.nomanager@quoteguard-test.example.com';
-    public static final String DIRECTOR_USERNAME = 'qg.director@quoteguard-test.example.com';
     public static final String DEAL_DESK_USERNAME = 'qg.dealdesk@quoteguard-test.example.com';
 
     /** Standard price book entry used by every test quote line. */
@@ -35,7 +34,7 @@ public class QG_TestDataFactory {
 
     /**
      * Two managers, three reps (rep and rep B have different managers, one rep has none),
-     * a Director in the QG Directors group, a Deal Desk user and a user with no access.
+     * a Deal Desk user and a user with no access.
      */
     public static void createUsers() {
 
@@ -46,10 +45,9 @@ public class QG_TestDataFactory {
 
         User manager = buildUser('QGMgr', MANAGER_USERNAME, standardProfile.Id);
         User managerB = buildUser('QGMgrB', MANAGER_B_USERNAME, standardProfile.Id);
-        User director = buildUser('AADir', DIRECTOR_USERNAME, standardProfile.Id);
         User dealDesk = buildUser('QGDesk', DEAL_DESK_USERNAME, standardProfile.Id);
         User restrictedUser = buildUser('QGRestr', RESTRICTED_USERNAME, minimumAccessProfile.Id);
-        insert new List<User>{ manager, managerB, director, dealDesk, restrictedUser };
+        insert new List<User>{ manager, managerB, dealDesk, restrictedUser };
 
         User salesRep = buildUser('QGRep', REP_USERNAME, standardProfile.Id);
         salesRep.ManagerId = manager.Id;
@@ -81,9 +79,6 @@ public class QG_TestDataFactory {
         ));
 
         insert assignments;
-
-        Group directorsGroup = [SELECT Id FROM Group WHERE DeveloperName = 'QG_Directors' LIMIT 1];
-        insert new GroupMember(GroupId = directorsGroup.Id, UserOrGroupId = director.Id);
     }
 
     public static User getUser(String username) {

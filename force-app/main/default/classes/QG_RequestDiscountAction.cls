@@ -13,8 +13,7 @@ public with sharing class QG_RequestDiscountAction {
 
     // Action name written to the audit log.
     private static final String ACTION_NAME = 'Request Discount';
-    private static final String APPROVAL_PROCESS_NAME = 'QG_Quote_Sign_Off';
-    private static final String DIRECTOR_GROUP_NAME = 'QG_Directors';
+    private static final String APPROVAL_PROCESS_NAME = 'QG_Quote_Approval';
 
     // Quote.Approval_Status__c values.
     private static final String APPROVAL_PENDING = 'Pending';
@@ -135,8 +134,11 @@ public with sharing class QG_RequestDiscountAction {
         QuoteContext quoteContext;
         QG_DiscountPolicy.Decision policyDecision;
         QG_ErpClient.CreditInfo creditInfo;
-        Approver approverUser;
         Approver managerUser;
+
+        // The first approver, read from the work item the approval process creates.
+        Id firstApproverId;
+        String firstApproverName;
 
         // Set when the rep said yes to recalling a pending request on this quote.
         Id recallWorkitemId;
@@ -328,35 +330,17 @@ public with sharing class QG_RequestDiscountAction {
 
         if (policyOutcome == QG_DiscountPolicy.Outcome.NEEDS_APPROVAL) {
 
-            // Level 1 is the rep's manager. Any higher level is the Director.
-            if (requestPlan.policyDecision.approvalLevel <= 1) {
-
-                requestPlan.approverUser = findManager();
-
-                if (requestPlan.approverUser == null) {
-                    return finishWithoutChanges(
-                        requestPlan,
-                        RESULT_FAILED,
-                        LOG_FAILED,
-                        'I can\'t send this for approval because you have no active manager set in Salesforce. '
-                            + 'Nothing was changed. Ask your admin to set your manager.',
-                        'The rep has no active manager, so the request has nobody to go to.'
-                    );
-                }
-
-            } else {
-
-                requestPlan.approverUser = findDirector();
-
-                if (requestPlan.approverUser == null) {
-                    return finishWithoutChanges(
-                        requestPlan,
-                        RESULT_FAILED,
-                        LOG_FAILED,
-                        'This discount needs the Director, but nobody is set up as Director. Nothing was changed.',
-                        'The ' + DIRECTOR_GROUP_NAME + ' group has no active member.'
-                    );
-                }
+            // The approval process decides who approves. Its first step is the rep's manager,
+            // so a rep with no active manager is refused here, before anything changes.
+            if (findManager() == null) {
+                return finishWithoutChanges(
+                    requestPlan,
+                    RESULT_FAILED,
+                    LOG_FAILED,
+                    'I can\'t send this for approval because you have no active manager set in Salesforce. '
+                        + 'Nothing was changed. Ask your admin to set your manager.',
+                    'The rep has no active manager, so the request has nobody to go to.'
+                );
             }
         }
 
@@ -447,12 +431,12 @@ public with sharing class QG_RequestDiscountAction {
 
         setLineDiscounts(requestPlan, requestedDiscountPercent);
 
-        // An earlier request (recalled or rejected) may have left an approver behind.
-        // This quote needs no approval now, so the approver is cleared.
-        if (quote.Approver__c != null) {
-            // DELIBERATE SYSTEM MODE: reps have read-only access to the approver field.
+        // An earlier request (recalled or rejected) may have left a level behind.
+        // This quote needs no approval now, so the level is cleared.
+        if (quote.Approval_Level__c != null) {
+            // DELIBERATE SYSTEM MODE: reps have read-only access to the level field.
             Database.update(
-                new Quote(Id = quote.Id, Approver__c = null),
+                new Quote(Id = quote.Id, Approval_Level__c = null),
                 AccessLevel.SYSTEM_MODE
             );
         }
@@ -479,11 +463,11 @@ public with sharing class QG_RequestDiscountAction {
         // discount, and the lock that follows keeps it from being changed by hand.
         setLineDiscounts(requestPlan, requestedDiscountPercent);
 
-        // DELIBERATE SYSTEM MODE: reps have read-only access to the approver field so they
-        // cannot pick their own approver. The approval step sends the request to Approver__c:
-        // the rep's manager, or the Director for a bigger discount.
+        // DELIBERATE SYSTEM MODE: reps have read-only access to the level field so they
+        // cannot lower their own level. The approval process reads it to decide which
+        // steps run: the manager always, the Director when the level is 2 or more.
         Database.update(
-            new Quote(Id = quote.Id, Approver__c = requestPlan.approverUser.id),
+            new Quote(Id = quote.Id, Approval_Level__c = requestPlan.policyDecision.approvalLevel),
             AccessLevel.SYSTEM_MODE
         );
 
@@ -504,18 +488,48 @@ public with sharing class QG_RequestDiscountAction {
             throw new QG_ActionException('The approval request could not be submitted.');
         }
 
-        requestPlan.result.approverName = requestPlan.approverUser.name;
+        readFirstApprover(requestPlan, approvalSubmitResult);
+
+        String approverLabel = requestPlan.firstApproverName + ' (manager)';
+        Boolean needsMoreLevels = requestPlan.policyDecision.approvalLevel > 1;
+
+        requestPlan.result.approverName = approverLabel;
 
         recordResult(
             requestPlan,
             RESULT_NEEDS_APPROVAL,
             LOG_PENDING_HUMAN,
             recallNote(requestPlan) + 'A ' + requestedDiscountPercent
-                + '% discount needs approval. I sent it to ' + requestPlan.approverUser.name
-                + '. The quote is locked until they decide.',
-            'Sent for approval to ' + requestPlan.approverUser.name + '. '
+                + '% discount needs approval. I sent it to ' + approverLabel
+                + (needsMoreLevels
+                    ? ' first. It will then move on through the approval chain. The quote is locked until the process finishes.'
+                    : '. The quote is locked until they decide.'),
+            'Sent for approval to ' + approverLabel + '. '
                 + requestPlan.policyDecision.reason
         );
+    }
+
+    /** The approval process picks the approver. Read who it picked from the new work item. */
+    private static void readFirstApprover(
+        RequestPlan requestPlan,
+        Approval.ProcessResult approvalSubmitResult
+    ) {
+
+        // Approval records are system objects without user-mode support: read only to name
+        // the approver of the request this action just submitted.
+        List<ProcessInstanceWorkitem> newWorkitems = [
+            SELECT ActorId, Actor.Name
+            FROM ProcessInstanceWorkitem
+            WHERE Id IN :approvalSubmitResult.getNewWorkitemIds()
+            LIMIT 1
+        ];
+
+        if (newWorkitems.isEmpty()) {
+            throw new QG_ActionException('The approval process did not assign an approver.');
+        }
+
+        requestPlan.firstApproverId = newWorkitems[0].ActorId;
+        requestPlan.firstApproverName = newWorkitems[0].Actor.Name;
     }
 
     private static void recordBlockedRequest(
@@ -619,7 +633,7 @@ public with sharing class QG_RequestDiscountAction {
             : null;
 
         Boolean isWaitingForApproval = requestPlan.result.outcome == RESULT_NEEDS_APPROVAL;
-        Id approverId = isWaitingForApproval ? requestPlan.approverUser.id : null;
+        Id approverId = isWaitingForApproval ? requestPlan.firstApproverId : null;
 
         if (requestPlan.recallDetail != null) {
             QG_ActionLogger.log(
@@ -673,34 +687,6 @@ public with sharing class QG_RequestDiscountAction {
         return new Approver(managerRows[0].Manager.Id, managerRows[0].Manager.Name);
     }
 
-    /** The Director: the first active member of the Directors group, by name. */
-    private static Approver findDirector() {
-
-        List<GroupMember> members = [
-            SELECT UserOrGroupId
-            FROM GroupMember
-            WHERE Group.DeveloperName = :DIRECTOR_GROUP_NAME
-            WITH USER_MODE
-        ];
-
-        Set<Id> memberIds = new Set<Id>();
-
-        for (GroupMember member : members) {
-            memberIds.add(member.UserOrGroupId);
-        }
-
-        List<User> directors = [
-            SELECT Id, Name
-            FROM User
-            WHERE Id IN :memberIds AND IsActive = true
-            WITH USER_MODE
-            ORDER BY Name
-            LIMIT 1
-        ];
-
-        return directors.isEmpty() ? null : new Approver(directors[0].Id, directors[0].Name);
-    }
-
     // ------------------------------------------------------------------
     // Quote reader, shared with QG_RequestCustomTermsAction
     // ------------------------------------------------------------------
@@ -728,7 +714,7 @@ public with sharing class QG_RequestDiscountAction {
             if (quoteId != null) {
                 matchingQuotes = [
                     SELECT Id, QuoteNumber, Name, Status, GrandTotal, Discount, Approval_Status__c,
-                           Approver__c, AccountId, Account.Name, Account.ERP_Customer_Id__c
+                           Approval_Level__c, AccountId, Account.Name, Account.ERP_Customer_Id__c
                     FROM Quote
                     WHERE Id = :quoteId
                     WITH USER_MODE
@@ -737,7 +723,7 @@ public with sharing class QG_RequestDiscountAction {
             } else {
                 matchingQuotes = [
                     SELECT Id, QuoteNumber, Name, Status, GrandTotal, Discount, Approval_Status__c,
-                           Approver__c, AccountId, Account.Name, Account.ERP_Customer_Id__c
+                           Approval_Level__c, AccountId, Account.Name, Account.ERP_Customer_Id__c
                     FROM Quote
                     WHERE QuoteNumber = :quoteNumber
                     WITH USER_MODE

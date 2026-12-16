@@ -205,7 +205,7 @@
             <label>Use Quote ID</label>
         </rules>
     </decisions>
-    <description>Read only. Returns a short text summary of a quote the running user can see: quote number, account, status, line count, total and current discount, approval status and approver. Replaces the QG_GetQuoteSummaryAction Apex class. Runs in the context of the user who launches it, so object access, field access and sharing all apply.</description>
+    <description>Read only. Returns a short text summary of a quote the running user can see: quote number, account, status, line count, total and current discount, and approval status. Replaces the QG_GetQuoteSummaryAction Apex class. Runs in the context of the user who launches it, so object access, field access and sharing all apply.</description>
     <environments>Default</environments>
     <formulas>
         <description>The summary text returned to the agent.</description>
@@ -218,7 +218,7 @@
 &amp; &quot;. Total: &quot; &amp; TEXT({!quoteRecord.GrandTotal})
 &amp; &quot;. Current discount: &quot; &amp; IF(ISBLANK({!quoteRecord.Discount}), &quot;0&quot;, TEXT({!quoteRecord.Discount})) &amp; &quot;%.&quot;
 &amp; &quot; Approval status: &quot; &amp; IF(ISBLANK(TEXT({!quoteRecord.Approval_Status__c})), &quot;None&quot;, TEXT({!quoteRecord.Approval_Status__c}))
-&amp; IF(ISBLANK({!approverRecord.Name}), &quot;&quot;, &quot;. Approver: &quot; &amp; {!approverRecord.Name}) &amp; &quot;.&quot;</expression>
+&amp; &quot;.&quot;</expression>
     </formulas>
     <interviewLabel>Quote | Autolaunched | Get Quote Summary {!$Flow.CurrentDateTime}</interviewLabel>
     <label>Quote | Autolaunched | Get Quote Summary</label>
@@ -256,7 +256,7 @@
         <locationY>0</locationY>
         <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
         <connector>
-            <targetReference>Get_Approver</targetReference>
+            <targetReference>Get_Quote_Lines</targetReference>
         </connector>
         <faultConnector>
             <targetReference>Log_Fault</targetReference>
@@ -271,31 +271,6 @@
         </filters>
         <object>Account</object>
         <outputReference>accountRecord</outputReference>
-        <queriedFields>Id</queriedFields>
-        <queriedFields>Name</queriedFields>
-    </recordLookups>
-    <recordLookups>
-        <name>Get_Approver</name>
-        <label>Get Approver</label>
-        <locationX>0</locationX>
-        <locationY>0</locationY>
-        <assignNullValuesIfNoRecordsFound>false</assignNullValuesIfNoRecordsFound>
-        <connector>
-            <targetReference>Get_Quote_Lines</targetReference>
-        </connector>
-        <faultConnector>
-            <targetReference>Log_Fault</targetReference>
-        </faultConnector>
-        <filterLogic>and</filterLogic>
-        <filters>
-            <field>Id</field>
-            <operator>EqualTo</operator>
-            <value>
-                <elementReference>quoteRecord.Approver__c</elementReference>
-            </value>
-        </filters>
-        <object>User</object>
-        <outputReference>approverRecord</outputReference>
         <queriedFields>Id</queriedFields>
         <queriedFields>Name</queriedFields>
     </recordLookups>
@@ -328,7 +303,6 @@
         <queriedFields>Discount</queriedFields>
         <queriedFields>AccountId</queriedFields>
         <queriedFields>Approval_Status__c</queriedFields>
-        <queriedFields>Approver__c</queriedFields>
     </recordLookups>
     <recordLookups>
         <name>Get_Quote_By_Number</name>
@@ -359,7 +333,6 @@
         <queriedFields>Discount</queriedFields>
         <queriedFields>AccountId</queriedFields>
         <queriedFields>Approval_Status__c</queriedFields>
-        <queriedFields>Approver__c</queriedFields>
     </recordLookups>
     <recordLookups>
         <name>Get_Quote_Lines</name>
@@ -394,14 +367,6 @@
         </connector>
     </start>
     <status>Active</status>
-    <variables>
-        <name>approverRecord</name>
-        <dataType>SObject</dataType>
-        <isCollection>false</isCollection>
-        <isInput>false</isInput>
-        <isOutput>false</isOutput>
-        <objectType>User</objectType>
-    </variables>
     <variables>
         <name>accountRecord</name>
         <dataType>SObject</dataType>

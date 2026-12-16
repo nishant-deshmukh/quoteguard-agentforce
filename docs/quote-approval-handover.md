@@ -6,11 +6,11 @@ Handover and demo script for the change that moves approval from `Quote_Exceptio
 
 | Area | Before | Now |
 |---|---|---|
-| Where approval lives | `Quote_Exception__c` record per request | The Quote: `Approval_Status__c` (None, Pending, Approved, Rejected) and `Approver__c` |
+| Where approval lives | `Quote_Exception__c` record per request | The Quote: `Approval_Status__c` (None, Pending, Approved, Rejected) and `Approval_Level__c` (set by Apex from the tiers) |
 | Rep edits | Rep could not touch either field | Both read-only for QG Sales Rep. Only Apex and the approval process write them |
 | Discount | Held on the exception until approved | Written to the quote lines before submitting. The Quote `Discount` is calculated from the lines and is never written |
-| Approver | Username on each `QG_Discount_Tier__mdt` record | Apex puts one user in `Approver__c`: the rep's manager for a smaller discount, or the Director (first active member of public group `QG_Directors`, today Priya Agent) for a bigger one. `Approver_Username__c` is deleted |
-| Policy | `QG_DiscountPolicy` named the approver | It returns the tier and whether it needs the manager or the Director |
+| Approver | Username on each `QG_Discount_Tier__mdt` record | The approval process picks the approver, not Apex: step 1 is the submitter's manager, step 2 is the Director and runs only when `Approval_Level__c` is 2 or more. `Approver_Username__c` is deleted |
+| Policy | `QG_DiscountPolicy` named the approver | It returns the tier and the approval level. Apex writes the level to the Quote; it names no approver |
 | Audit log | Several writers | `QG_ActionLogger` is the only writer of `Agent_Action_Log__c` (system mode) plus an invocable method for flows |
 | Flows | Apply Approved Discount (exception) | `Quote \| Autolaunched \| Get Quote Summary` (adds approval status and approver, fault path logs) and `Quote \| After Update \| Log Approval Decision` (logs only, applies nothing) |
 | History | none | Field history on `Quote.Approval_Status__c` and `QuoteLineItem.Discount` |
@@ -28,11 +28,11 @@ Handover and demo script for the change that moves approval from `Quote_Exceptio
 
 ## Approval process `QG_Quote_Approval`
 
-One step, **Approver Sign-off**, sends the request to the user in `Approver__c` (set by Apex). Submit sets Pending and locks. Final approval sets Approved and stays locked. Final rejection sets Rejected and unlocks. Recall sets None and unlocks. Approval History is on the Quote layout. There is no level field and no Director slot fields: the only thing that differs between a manager and a Director request is who is in `Approver__c`. The process is `QG_Quote_Sign_Off` (the first version, `QG_Quote_Approval`, had two steps; Salesforce does not allow changing steps once activated, so it was replaced and deleted).
+Step 1, **Manager**, goes to the manager of the user who submitted (the rep). Step 2, **Director**, goes to a fixed user (today Priya Agent) and runs only when `Approval_Level__c` is 2 or more; when its criteria are not met the manager's approval is final. Submit sets Pending and locks. Final approval sets Approved and stays locked. Final rejection sets Rejected and unlocks. Recall sets None and unlocks. Approval History is on the Quote layout. Apex writes only the level; it holds no approver, role or group. The reply names the first approver (the manager) and says the request moves on through the approval chain when the level is above 1. **Repo note:** the Director user in step 2 is a placeholder (`__DIRECTOR_USERNAME__`) because this repo is public. The org has the real user. Replace the placeholder with the Director's username when deploying to another org. Adding a level 3 later means a new tier record plus a new process version with one more step (criteria level 3 or more); Salesforce does not allow adding steps to an active process, so each version replaces the last. The earlier `QG_Quote_Sign_Off` is deactivated and could not be deleted in this org (Salesforce reported unfinished approvals but none were found), and `Quote.Approver__c` stays because that old process still references it. Neither is used.
 
 ## Known limits (read before the call)
 
-- **No queue or group as approver.** A queue for Quote cannot be used as approver. Tested in this org: standard Quote is Controlled by Parent, so it is not in the queue object list; with Quote set to Private a queue that supports Quote could be created, but the approval step still refused it ("doesn't exist as a queue") while a control queue worked for `Quote_Exception__c`. The step also has no Public Group option, and queues for Approval Work Item or Approval Submission are refused too. The sharing change was reverted. Level 2 therefore goes to a single Director: Apex takes the first active member of `QG_Directors` and puts them in `Approver__c`. Several Directors at once would need a Flow-based approval, which can take a group. That is a later step. The approver write is in system mode (reps are read-only), documented in code.
+- **No queue or group as approver.** The standard Quote approval step cannot take a Public Group, Role or Queue (tested in this org). Step 2 is therefore one fixed user. Several Directors at once would need a Flow-based approval, which can take a group. That is a later step. The level write is in system mode (reps are read-only), documented in code.
 - **No discount in the entry criteria.** Overdue customers need approval even at 15% or less, so Apex decides who is submitted.
 - **A high discount saved by hand and never submitted is not caught.** There is no validation rule on purpose.
 - **Rejection comment is optional.** A page layout or validation rule cannot see approval step comments, and a trigger was ruled out.
@@ -50,7 +50,7 @@ One step, **Approver Sign-off**, sends the request to the user in `Approver__c` 
 4. Ask for 18% again, then as the manager approve with a comment: Approved, locked, log row "Log Approval Decision / Success".
 5. As the rep ask for a new discount on the approved quote: refused. Say yes to "ask Deal Desk to unlock": task and email, log Pending Human.
 6. Reject path: submit, manager rejects: quote unlocks, Rejected, log Blocked with the comment.
-7. 25%: goes to the Director (Priya Agent). Rep B's request goes to Rep B's own manager.
+7. 25%: goes to the rep's manager first, then moves on to the Director (Priya Agent). Rep B's request goes to Rep B's own manager.
 8. Rep with no manager: Failed, nothing applied.
 
 ## Tests

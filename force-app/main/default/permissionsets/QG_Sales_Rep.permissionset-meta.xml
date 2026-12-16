@@ -1,4 +1,4 @@
-<?xml version="1.0" encoding="UTF-8"?>
+﻿<?xml version="1.0" encoding="UTF-8"?>
 <PermissionSet xmlns="http://soap.sforce.com/2006/04/metadata">
     <classAccesses>
         <apexClass>QG_ActionLogger</apexClass>
@@ -27,7 +27,7 @@
     </fieldPermissions>
     <fieldPermissions>
         <editable>false</editable>
-        <field>Quote.Approver__c</field>
+        <field>Quote.Approval_Level__c</field>
         <readable>true</readable>
     </fieldPermissions>
     <fieldPermissions>
