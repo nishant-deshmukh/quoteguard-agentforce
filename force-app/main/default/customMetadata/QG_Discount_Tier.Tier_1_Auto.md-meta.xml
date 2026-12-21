@@ -3,10 +3,6 @@
     <label>Tier 1 Auto</label>
     <protected>false</protected>
     <values>
-        <field>Approver_Username__c</field>
-        <value xsi:nil="true"/>
-    </values>
-    <values>
         <field>Max_Discount__c</field>
         <value xsi:type="xsd:double">15.0</value>
     </values>

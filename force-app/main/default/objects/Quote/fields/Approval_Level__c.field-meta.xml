@@ -1,0 +1,12 @@
+﻿<?xml version="1.0" encoding="UTF-8"?>
+<CustomField xmlns="http://soap.sforce.com/2006/04/metadata">
+    <fullName>Approval_Level__c</fullName>
+    <description>How many approval levels this request needs, from the discount tiers. Set by QG_RequestDiscountAction. The approval process reads it to decide which steps run.</description>
+    <externalId>false</externalId>
+    <label>Approval Level</label>
+    <precision>2</precision>
+    <required>false</required>
+    <scale>0</scale>
+    <trackHistory>false</trackHistory>
+    <type>Number</type>
+</CustomField>

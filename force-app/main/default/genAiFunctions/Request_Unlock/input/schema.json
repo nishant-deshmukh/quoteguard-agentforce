@@ -1,0 +1,28 @@
+{
+  "required" : [ "reason" ],
+  "unevaluatedProperties" : false,
+  "properties" : {
+    "quoteId" : {
+      "title" : "Quote ID",
+      "description" : "The Salesforce record ID of the quote. Optional if the quote number is given.",
+      "lightning:type" : "lightning__recordIdType",
+      "lightning:isPII" : false,
+      "copilotAction:isUserInput" : false
+    },
+    "quoteNumber" : {
+      "title" : "Quote Number",
+      "description" : "The quote number, for example 00000012. Optional if the quote ID is given.",
+      "lightning:type" : "lightning__textType",
+      "lightning:isPII" : false,
+      "copilotAction:isUserInput" : true
+    },
+    "reason" : {
+      "title" : "Reason",
+      "description" : "Why the rep needs the quote unlocked, in the rep's own words.",
+      "lightning:type" : "lightning__textType",
+      "lightning:isPII" : false,
+      "copilotAction:isUserInput" : true
+    }
+  },
+  "lightning:type" : "lightning__objectType"
+}

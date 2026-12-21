@@ -7,6 +7,11 @@ public class QG_TestDataFactory {
     public static final String ERP_CUSTOMER_ID = 'ERP-1001';
     public static final String REP_USERNAME = 'qg.rep@quoteguard-test.example.com';
     public static final String RESTRICTED_USERNAME = 'qg.restricted@quoteguard-test.example.com';
+    public static final String REP_B_USERNAME = 'qg.repb@quoteguard-test.example.com';
+    public static final String MANAGER_USERNAME = 'qg.manager@quoteguard-test.example.com';
+    public static final String MANAGER_B_USERNAME = 'qg.managerb@quoteguard-test.example.com';
+    public static final String NO_MANAGER_REP_USERNAME = 'qg.nomanager@quoteguard-test.example.com';
+    public static final String DEAL_DESK_USERNAME = 'qg.dealdesk@quoteguard-test.example.com';
 
     /** Standard price book entry used by every test quote line. */
     public static void createPricebookEntry() {
@@ -27,7 +32,10 @@ public class QG_TestDataFactory {
         }
     }
 
-    /** A sales rep (with the QG Sales Rep permission set) and a user with no access. */
+    /**
+     * Two managers, three reps (rep and rep B have different managers, one rep has none),
+     * a Deal Desk user and a user with no access.
+     */
     public static void createUsers() {
 
         Profile standardProfile = [SELECT Id FROM Profile WHERE Name = 'Standard User' LIMIT 1];
@@ -35,22 +43,54 @@ public class QG_TestDataFactory {
             SELECT Id FROM Profile WHERE Name = 'Minimum Access - Salesforce' LIMIT 1
         ];
 
-        User salesRep = buildUser('QGRep', REP_USERNAME, standardProfile.Id);
+        User manager = buildUser('QGMgr', MANAGER_USERNAME, standardProfile.Id);
+        User managerB = buildUser('QGMgrB', MANAGER_B_USERNAME, standardProfile.Id);
+        User dealDesk = buildUser('QGDesk', DEAL_DESK_USERNAME, standardProfile.Id);
         User restrictedUser = buildUser('QGRestr', RESTRICTED_USERNAME, minimumAccessProfile.Id);
-        insert new List<User>{ salesRep, restrictedUser };
+        insert new List<User>{ manager, managerB, dealDesk, restrictedUser };
 
-        PermissionSet salesRepPermissionSet = [
-            SELECT Id FROM PermissionSet WHERE Name = 'QG_Sales_Rep' LIMIT 1
-        ];
+        User salesRep = buildUser('QGRep', REP_USERNAME, standardProfile.Id);
+        salesRep.ManagerId = manager.Id;
+        User salesRepB = buildUser('QGRepB', REP_B_USERNAME, standardProfile.Id);
+        salesRepB.ManagerId = managerB.Id;
+        User noManagerRep = buildUser('QGNoMgr', NO_MANAGER_REP_USERNAME, standardProfile.Id);
+        insert new List<User>{ salesRep, salesRepB, noManagerRep };
 
-        insert new PermissionSetAssignment(
-            AssigneeId = salesRep.Id,
-            PermissionSetId = salesRepPermissionSet.Id
-        );
+        Map<String, Id> permissionSetIdByName = new Map<String, Id>();
+
+        for (PermissionSet permissionSet : [
+            SELECT Id, Name FROM PermissionSet WHERE Name IN ('QG_Sales_Rep', 'QG_Deal_Desk')
+        ]) {
+            permissionSetIdByName.put(permissionSet.Name, permissionSet.Id);
+        }
+
+        List<PermissionSetAssignment> assignments = new List<PermissionSetAssignment>();
+
+        for (User rep : new List<User>{ salesRep, salesRepB, noManagerRep }) {
+            assignments.add(new PermissionSetAssignment(
+                AssigneeId = rep.Id,
+                PermissionSetId = permissionSetIdByName.get('QG_Sales_Rep')
+            ));
+        }
+
+        assignments.add(new PermissionSetAssignment(
+            AssigneeId = dealDesk.Id,
+            PermissionSetId = permissionSetIdByName.get('QG_Deal_Desk')
+        ));
+
+        insert assignments;
+    }
+
+    public static User getUser(String username) {
+        return [SELECT Id, Name FROM User WHERE Username = :username LIMIT 1];
     }
 
     public static User getRep() {
         return [SELECT Id FROM User WHERE Username = :REP_USERNAME LIMIT 1];
+    }
+
+    public static User getRepB() {
+        return getUser(REP_B_USERNAME);
     }
 
     public static User getRestrictedUser() {

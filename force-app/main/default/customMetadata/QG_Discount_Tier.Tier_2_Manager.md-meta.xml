@@ -3,10 +3,6 @@
     <label>Tier 2 Manager</label>
     <protected>false</protected>
     <values>
-        <field>Approver_Username__c</field>
-        <value xsi:type="xsd:string">reviewer.nishant@bfl.training.com</value>
-    </values>
-    <values>
         <field>Max_Discount__c</field>
         <value xsi:type="xsd:double">20.0</value>
     </values>

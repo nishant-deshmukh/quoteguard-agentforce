@@ -21,7 +21,7 @@
     },
     "outcome" : {
       "title" : "Outcome",
-      "description" : "One of AUTO_APPLY, NEEDS_APPROVAL, BLOCKED, HELD, MISSING_DATA, NO_ACCESS or FAILED.",
+      "description" : "One of AUTO_APPLY, NEEDS_APPROVAL, PENDING_EXISTS, BLOCKED, HELD, MISSING_DATA, NO_ACCESS or FAILED.",
       "lightning:type" : "lightning__textType",
       "lightning:isPII" : false,
       "copilotAction:isDisplayable" : false,

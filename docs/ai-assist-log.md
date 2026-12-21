@@ -34,3 +34,9 @@ Notes on where AI-drafted code was changed after review. Started in QG-03; QG-11
 | Change | Why |
 |---|---|
 | Built `Quote Exception \| After Update \| Apply Approved Discount` in Flow Builder with Claude Code driving the UI: one record-triggered flow with a Decision (Approved, Rejected, Approved Without Discount). Approved updates the quote lines, marks the exception applied and logs Success; Rejected logs Blocked; every write has a fault path to a Failed log. Claude Code also ran the edge-case tests and found that an approved exception with a blank discount logged Success and cleared line discounts, so V2 adds the Approved Without Discount path (Missing Data log, no line change). | One flow per object per trigger type, so a Decision instead of a second flow. A failure never approves (design rule 4). Added the log fields to the Agent Action Log page layout so the audit trail is visible in the UI. |
+
+## QG-11: approval moves from the exception record to the Quote
+
+| Change | Why |
+|---|---|
+| Added `Quote.Approval_Status__c` and `Approver__c`, an approval process on Quote with recall, field history, and the new `QG_RequestUnlockAction`. `QG_RequestDiscountAction` now checks the approval status first, asks before recalling, writes line discounts and submits with the rep's reason. `QG_Quote_Exception_Apply_Approved` became `Quote \| After Update \| Log Approval Decision` and applies nothing. Claude Code ran the tests (59 of 59) and found that a quote cannot be an approver queue, so Apex fills `Approver__c`. | The approval trail sits on the record the rep already works on. Details and limits in `docs/quote-approval-handover.md`. |

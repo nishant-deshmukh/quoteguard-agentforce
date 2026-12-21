@@ -2,6 +2,44 @@
 <Flow xmlns="http://soap.sforce.com/2006/04/metadata">
     <apiVersion>64.0</apiVersion>
     <areMetricsLoggedToDataCloud>false</areMetricsLoggedToDataCloud>
+    <actionCalls>
+        <description>Audit trail for a failed read. The logger writes in system mode, so the row exists even when the rep cannot create log rows.</description>
+        <name>Log_Fault</name>
+        <label>Log Fault</label>
+        <locationX>0</locationX>
+        <locationY>0</locationY>
+        <actionName>QG_ActionLogger</actionName>
+        <actionType>apex</actionType>
+        <connector>
+            <targetReference>Assign_Fault_Message</targetReference>
+        </connector>
+        <flowTransactionModel>CurrentTransaction</flowTransactionModel>
+        <inputParameters>
+            <name>action</name>
+            <value>
+                <stringValue>Get Quote Summary</stringValue>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>quoteId</name>
+            <value>
+                <elementReference>quoteRecord.Id</elementReference>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>outcome</name>
+            <value>
+                <stringValue>Failed</stringValue>
+            </value>
+        </inputParameters>
+        <inputParameters>
+            <name>detail</name>
+            <value>
+                <elementReference>$Flow.FaultMessage</elementReference>
+            </value>
+        </inputParameters>
+        <storeOutputAutomatically>true</storeOutputAutomatically>
+    </actionCalls>
     <assignments>
         <name>Assign_Fault_Message</name>
         <label>Assign Fault Message</label>
@@ -167,7 +205,7 @@
             <label>Use Quote ID</label>
         </rules>
     </decisions>
-    <description>Read only. Returns a short text summary of a quote the running user can see: quote number, account, status, line count, total and current discount. Replaces the QG_GetQuoteSummaryAction Apex class. Runs in the context of the user who launches it, so object access, field access and sharing all apply.</description>
+    <description>Read only. Returns a short text summary of a quote the running user can see: quote number, account, status, line count, total and current discount, and approval status. Replaces the QG_GetQuoteSummaryAction Apex class. Runs in the context of the user who launches it, so object access, field access and sharing all apply.</description>
     <environments>Default</environments>
     <formulas>
         <description>The summary text returned to the agent.</description>
@@ -178,7 +216,9 @@
 &amp; &quot;. Status: &quot; &amp; TEXT({!quoteRecord.Status})
 &amp; &quot;. Lines: &quot; &amp; TEXT({!lineCount})
 &amp; &quot;. Total: &quot; &amp; TEXT({!quoteRecord.GrandTotal})
-&amp; &quot;. Current discount: &quot; &amp; IF(ISBLANK({!quoteRecord.Discount}), &quot;0&quot;, TEXT({!quoteRecord.Discount})) &amp; &quot;%.&quot;</expression>
+&amp; &quot;. Current discount: &quot; &amp; IF(ISBLANK({!quoteRecord.Discount}), &quot;0&quot;, TEXT({!quoteRecord.Discount})) &amp; &quot;%.&quot;
+&amp; &quot; Approval status: &quot; &amp; IF(ISBLANK(TEXT({!quoteRecord.Approval_Status__c})), &quot;None&quot;, TEXT({!quoteRecord.Approval_Status__c}))
+&amp; &quot;.&quot;</expression>
     </formulas>
     <interviewLabel>Quote | Autolaunched | Get Quote Summary {!$Flow.CurrentDateTime}</interviewLabel>
     <label>Quote | Autolaunched | Get Quote Summary</label>
@@ -219,7 +259,7 @@
             <targetReference>Get_Quote_Lines</targetReference>
         </connector>
         <faultConnector>
-            <targetReference>Assign_Fault_Message</targetReference>
+            <targetReference>Log_Fault</targetReference>
         </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
@@ -244,7 +284,7 @@
             <targetReference>Quote_Found</targetReference>
         </connector>
         <faultConnector>
-            <targetReference>Assign_Fault_Message</targetReference>
+            <targetReference>Log_Fault</targetReference>
         </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
@@ -262,6 +302,7 @@
         <queriedFields>GrandTotal</queriedFields>
         <queriedFields>Discount</queriedFields>
         <queriedFields>AccountId</queriedFields>
+        <queriedFields>Approval_Status__c</queriedFields>
     </recordLookups>
     <recordLookups>
         <name>Get_Quote_By_Number</name>
@@ -273,7 +314,7 @@
             <targetReference>Quote_Found</targetReference>
         </connector>
         <faultConnector>
-            <targetReference>Assign_Fault_Message</targetReference>
+            <targetReference>Log_Fault</targetReference>
         </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
@@ -291,6 +332,7 @@
         <queriedFields>GrandTotal</queriedFields>
         <queriedFields>Discount</queriedFields>
         <queriedFields>AccountId</queriedFields>
+        <queriedFields>Approval_Status__c</queriedFields>
     </recordLookups>
     <recordLookups>
         <name>Get_Quote_Lines</name>
@@ -302,7 +344,7 @@
             <targetReference>Loop_Quote_Lines</targetReference>
         </connector>
         <faultConnector>
-            <targetReference>Assign_Fault_Message</targetReference>
+            <targetReference>Log_Fault</targetReference>
         </faultConnector>
         <filterLogic>and</filterLogic>
         <filters>
