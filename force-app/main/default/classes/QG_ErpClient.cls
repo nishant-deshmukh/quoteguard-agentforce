@@ -19,6 +19,7 @@ public with sharing class QG_ErpClient {
     }
 
     private static final Integer TIMEOUT_MS = 8000;
+    private static final Integer ERP_BODY_MAX_LENGTH = 200;
 
     public static CreditInfo getCredit(String erpCustomerId) {
 
@@ -52,6 +53,7 @@ public with sharing class QG_ErpClient {
         if (httpStatusCode < 200 || httpStatusCode > 299) {
             return buildFailedCreditResponse(
                 'The ERP answered with status ' + httpStatusCode + '.'
+                + describeErpBody(erpHttpResponse)
             );
         }
 
@@ -60,11 +62,15 @@ public with sharing class QG_ErpClient {
         try {
             parsedJsonResponse = JSON.deserializeUntyped(erpHttpResponse.getBody());
         } catch (JSONException jsonException) {
-            return buildFailedCreditResponse('The ERP answer was not valid JSON.');
+            return buildFailedCreditResponse(
+                'The ERP answer was not valid JSON.' + describeErpBody(erpHttpResponse)
+            );
         }
 
         if (!(parsedJsonResponse instanceof Map<String, Object>)) {
-            return buildFailedCreditResponse('The ERP answer was not a JSON object.');
+            return buildFailedCreditResponse(
+                'The ERP answer was not a JSON object.' + describeErpBody(erpHttpResponse)
+            );
         }
 
         Map<String, Object> erpResponseBody =
@@ -75,7 +81,9 @@ public with sharing class QG_ErpClient {
             : null;
 
         if (String.isBlank(erpCreditStatus)) {
-            return buildFailedCreditResponse('The ERP answer has no creditStatus.');
+            return buildFailedCreditResponse(
+                'The ERP answer has no creditStatus.' + describeErpBody(erpHttpResponse)
+            );
         }
 
         CreditInfo erpCreditResponse = new CreditInfo();
@@ -89,6 +97,21 @@ public with sharing class QG_ErpClient {
                 : null;
 
         return erpCreditResponse;
+    }
+
+    /**
+     * What the ERP itself sent back, so the log shows the real ERP error and not
+     * only our own wording. Trimmed so a huge body cannot flood the log or a Task.
+     */
+    private static String describeErpBody(HttpResponse erpHttpResponse) {
+
+        String erpBody = erpHttpResponse.getBody();
+
+        if (String.isBlank(erpBody)) {
+            return ' The ERP sent no body.';
+        }
+
+        return ' ERP said: ' + erpBody.abbreviate(ERP_BODY_MAX_LENGTH);
     }
 
     private static CreditInfo buildFailedCreditResponse(String errorMessage) {

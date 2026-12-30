@@ -75,6 +75,8 @@ private class QG_ErpClientTest {
         QG_ErpClient.CreditInfo info = callWith(Scenario.SERVER_ERROR);
         Assert.isFalse(info.ok);
         Assert.isTrue(info.errorMessage.contains('500'), info.errorMessage);
+        // The real ERP error text must reach the message, not only our own wording.
+        Assert.isTrue(info.errorMessage.contains('ERP said: {"error":"boom"}'), info.errorMessage);
     }
 
     @IsTest
@@ -82,6 +84,7 @@ private class QG_ErpClientTest {
         QG_ErpClient.CreditInfo info = callWith(Scenario.GARBAGE);
         Assert.isFalse(info.ok);
         Assert.isTrue(info.errorMessage.contains('not valid JSON'), info.errorMessage);
+        Assert.isTrue(info.errorMessage.contains('ERP said: <html>not json'), info.errorMessage);
     }
 
     @IsTest
